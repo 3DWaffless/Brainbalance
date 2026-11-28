@@ -20,11 +20,9 @@ class Badge extends Model
     {
         $baseName = pathinfo($this->icon ?? '1stplace', PATHINFO_FILENAME);
 
-        foreach ([$baseName, $baseName . '_2'] as $candidate) {
-            foreach (['png', 'webp', 'jpg', 'jpeg', 'svg', 'PNG', 'JPG'] as $ext) {
-                if (file_exists(public_path("images/{$candidate}.{$ext}"))) {
-                    return asset("images/{$candidate}.{$ext}");
-                }
+        foreach (['png', 'webp', 'jpg', 'jpeg', 'svg', 'PNG', 'JPG'] as $ext) {
+            if (file_exists(public_path("images/{$baseName}.{$ext}"))) {
+                return asset("images/{$baseName}.{$ext}");
             }
         }
 

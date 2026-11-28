@@ -8,34 +8,9 @@ use App\Models\Quiz;
 use App\Models\QuizAttempt;
 use App\Models\StudentBadge;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 class BadgeService
 {
-    protected function ensureDefaultBadgesExist(): void
-    {
-        $defaults = [
-            ['criteria_type' => 'quiz_rank',    'criteria_value' => '1', 'name' => '1st Place Medal', 'description' => 'Achieved the highest score on this quiz!',          'icon' => '1stplace.png'],
-            ['criteria_type' => 'quiz_rank',    'criteria_value' => '2', 'name' => '2nd Place Medal', 'description' => 'Achieved the 2nd highest score on this quiz!',      'icon' => '2ndplace.png'],
-            ['criteria_type' => 'quiz_rank',    'criteria_value' => '3', 'name' => '3rd Place Medal', 'description' => 'Achieved the 3rd highest score on this quiz!',      'icon' => '3rdplace.png'],
-            ['criteria_type' => 'fastest_time', 'criteria_value' => '1', 'name' => "You're Fast!",    'description' => 'Completed this quiz with the fastest valid time!', 'icon' => 'fastestbadge.png'],
-        ];
-
-        foreach ($defaults as $row) {
-            Badge::firstOrCreate(
-                [
-                    'criteria_type'  => $row['criteria_type'],
-                    'criteria_value' => $row['criteria_value'],
-                ],
-                [
-                    'name'        => $row['name'],
-                    'description' => $row['description'],
-                    'icon'        => $row['icon'],
-                ]
-            );
-        }
-    }
-
     public function evaluateQuizBadges(Quiz $quiz, int $currentStudentId): array
     {
         $attempts = QuizAttempt::where('quiz_id', $quiz->id)->get();
@@ -44,8 +19,7 @@ class BadgeService
         }
 
         $allBadges = Cache::get('all_badges_collection');
-        if (!$allBadges || $allBadges->count() < 4) {
-            $this->ensureDefaultBadgesExist();
+        if (!$allBadges || $allBadges->isEmpty()) {
             $allBadges = Badge::all();
             if ($allBadges->isNotEmpty()) {
                 Cache::put('all_badges_collection', $allBadges, now()->addHours(12));
@@ -95,15 +69,11 @@ class BadgeService
         // 2. Fastest Answerer per quiz
         $fastestBadge = $badgesByKey->get('fastest_time:1');
         if ($fastestBadge) {
-            $timedAttempts = $validAttempts->map(function ($a) {
-                $a->effective_seconds = max(1, (int) ($a->time_taken_seconds ?? 1));
-                return $a;
-            });
-
+            $timedAttempts = $validAttempts->filter(fn ($a) => ($a->time_taken_seconds ?? 0) > 0);
             if ($timedAttempts->isNotEmpty()) {
-                $fastestTime = $timedAttempts->min('effective_seconds');
+                $fastestTime = $timedAttempts->min('time_taken_seconds');
                 $eligibleByBadgeId[$fastestBadge->id] = $timedAttempts
-                    ->where('effective_seconds', $fastestTime)
+                    ->where('time_taken_seconds', $fastestTime)
                     ->pluck('student_id')
                     ->map(fn ($id) => (int) $id)
                     ->all();
@@ -113,7 +83,6 @@ class BadgeService
         }
 
         $alertsForCurrentStudent = [];
-        $hasNotifTable = Schema::hasTable('badge_notifications');
 
         foreach ($eligibleByBadgeId as $badgeId => $winnerIds) {
             $badgeModel = $badgesById->get($badgeId);
@@ -129,22 +98,18 @@ class BadgeService
             foreach ($overtakenRecords as $lostRecord) {
                 $message = "Oh no! Your \"{$badgeModel->name}\" badge for \"{$quiz->title}\" was taken away!";
 
-                $notifId = null;
-                if ($hasNotifTable) {
-                    $notif = BadgeNotification::create([
-                        'student_id' => $lostRecord->student_id,
-                        'badge_id'   => $badgeId,
-                        'quiz_id'    => $quiz->id,
-                        'type'       => 'revoked',
-                        'message'    => $message,
-                        'is_read'    => ($lostRecord->student_id === $currentStudentId),
-                    ]);
-                    $notifId = $notif->id;
-                }
+                $notif = BadgeNotification::create([
+                    'student_id' => $lostRecord->student_id,
+                    'badge_id'   => $badgeId,
+                    'quiz_id'    => $quiz->id,
+                    'type'       => 'revoked',
+                    'message'    => $message,
+                    'is_read'    => ($lostRecord->student_id === $currentStudentId),
+                ]);
 
                 if ($lostRecord->student_id === $currentStudentId) {
                     $alertsForCurrentStudent[] = [
-                        'id'          => $notifId,
+                        'id'          => $notif->id,
                         'type'        => 'revoked',
                         'name'        => $badgeModel->name,
                         'message'     => $message,
@@ -174,22 +139,18 @@ class BadgeService
                 if ($award->wasRecentlyCreated) {
                     $message = "You earned the \"{$badgeModel->name}\" badge on \"{$quiz->title}\"!";
 
-                    $notifId = null;
-                    if ($hasNotifTable) {
-                        $notif = BadgeNotification::create([
-                            'student_id' => $winnerId,
-                            'badge_id'   => $badgeId,
-                            'quiz_id'    => $quiz->id,
-                            'type'       => 'earned',
-                            'message'    => $message,
-                            'is_read'    => ($winnerId === $currentStudentId),
-                        ]);
-                        $notifId = $notif->id;
-                    }
+                    $notif = BadgeNotification::create([
+                        'student_id' => $winnerId,
+                        'badge_id'   => $badgeId,
+                        'quiz_id'    => $quiz->id,
+                        'type'       => 'earned',
+                        'message'    => $message,
+                        'is_read'    => ($winnerId === $currentStudentId),
+                    ]);
 
                     if ($winnerId === $currentStudentId) {
                         $alertsForCurrentStudent[] = [
-                            'id'          => $notifId,
+                            'id'          => $notif->id,
                             'type'        => 'earned',
                             'name'        => $badgeModel->name,
                             'message'     => $message,

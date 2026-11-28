@@ -14,7 +14,7 @@
                     Teacher Workspace
                 </h1>
                 <p class="text-xs sm:text-sm font-extrabold text-gray-400 mt-1">
-                    Create Math &amp; English classes, formulate adaptive quizzes, and track student progress.
+                    Create classes, Formulate quizzes, and track student progress.
                 </p>
             </div>
 
@@ -31,10 +31,9 @@
         <!-- STUDENT GAMIFIED ADVENTURE HERO BANNER -->
         @php
             $xp = Auth::user()->total_xp ?? 0;
-            $lvl = Auth::user()->level ?? ((int) floor($xp / 1000) + 1);
-            $xpInLevel = $xp % 1000;
-            $xpProgress = min(100, max(10, round(($xpInLevel / 1000) * 100)));
-            $xpToNext = 1000 - $xpInLevel;
+            $lvl = Auth::user()->level ?? 1;
+            $xpProgress = min(100, max(10, round((($xp % 500) / 500) * 100)));
+            $xpToNext = 500 - ($xp % 500);
         @endphp
         <div class="card-tactile relative overflow-hidden w-full" style="background: linear-gradient(135deg, #EBF5FF 0%, #FFFFFF 52%, #ECFCCB 100%) !important;">
             <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-5 relative z-10">
@@ -47,14 +46,14 @@
                         Welcome back, <span class="text-brand-coral">{{ Auth::user()->first_name ?? 'Explorer' }}</span>! 👋
                     </h1>
                     <p class="text-xs sm:text-sm font-extrabold text-slate-500 mt-1">
-                        Complete Math &amp; English quizzes to earn XP and unlock podium &amp; fastest-time medals in your chest!
+                        Complete Math &amp; English quizzes to earn XP and unlock fastest-time medals in your chest!
                     </p>
 
-                    <!-- XP Progress Track (1,000 XP per Level) -->
+                    <!-- XP Progress Track -->
                     <div class="mt-4 max-w-md bg-white/90 border-2 border-sky-200 rounded-2xl p-3">
                         <div class="flex justify-between items-center text-xs font-black mb-1.5">
                             <span class="text-brand-coral">⚡ {{ number_format($xp) }} Total XP</span>
-                            <span class="text-slate-400">{{ number_format($xpToNext) }} XP to Level {{ $lvl + 1 }}</span>
+                            <span class="text-slate-400">{{ $xpToNext }} XP to Level {{ $lvl + 1 }}</span>
                         </div>
                         <div class="w-full h-3 bg-sky-100 rounded-full overflow-hidden border border-sky-200">
                             <div class="h-full bb-xp-fill rounded-full transition-all duration-500" style="width: {{ $xpProgress }}%;"></div>
@@ -122,7 +121,7 @@
         @endif
     </div>
 
-    <!-- Main Dynamic Widescreen Grid -->
+    <!-- Main Dynamic Widescreen Grid (7-5 Split on Desktop for balanced layout) -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 w-full">
 
         <!-- Left Main Column (Managed / Enrolled Classes Showcase) -->
@@ -169,7 +168,7 @@
                                         {{ $class->name }}
                                     </h4>
                                     <p class="text-xs font-bold text-slate-500 mt-1">
-                                        {{ ucfirst($class->subject ?? 'Math') }}@if($class->section) &bull; Sec. {{ $class->section }}@endif
+                                        {{ ucfirst($class->subject ?? 'General') }} &bull; Sec. {{ $class->section ?? 'A' }}
                                     </p>
                                 </div>
 
@@ -256,7 +255,7 @@
 
 @if(Auth::user()->isTeacher())
     <!-- ➕ CREATE CLASS MODAL -->
-    <div id="create-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 {{ $errors->has('class_code') || $errors->has('subject') || $errors->has('name') ? '' : 'hidden' }} flex items-center justify-center p-3 sm:p-4">
+    <div id="create-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-3 sm:p-4">
         <div class="card-tactile max-w-md w-full bg-white border-4 border-brand-coral shadow-2xl p-5 sm:p-6 relative max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center mb-4 pb-3 border-b-4 border-dashed border-brand-border">
                 <h3 class="font-black text-base sm:text-lg text-brand-text">🏫 Create New Classroom</h3>
@@ -266,44 +265,18 @@
             <form action="{{ route('classes.store') }}" method="POST" class="flex flex-col gap-3.5">
                 @csrf
                 <div>
-                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Classroom Name *</label>
-                    <input type="text" name="name" value="{{ old('name') }}" placeholder="e.g. Grade 3 - Diamond" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
-                    @error('name')
-                        <p class="text-xs font-bold text-red-600 mt-1">{{ $message }}</p>
-                    @enderror
+                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Classroom Name</label>
+                    <input type="text" name="name" placeholder="e.g. Grade 1 - Diamond" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Subject *</label>
-                    <select name="subject" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
-                        <option value="Math" {{ old('subject', 'Math') === 'Math' ? 'selected' : '' }}>🔢 Math</option>
-                        <option value="English" {{ old('subject') === 'English' ? 'selected' : '' }}>📖 English</option>
-                    </select>
-                    @error('subject')
-                        <p class="text-xs font-bold text-red-600 mt-1">{{ $message }}</p>
-                    @enderror
+                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Subject</label>
+                    <input type="text" name="subject" placeholder="e.g. Mathematics" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Class Join Code (Custom or Random)</label>
-                    <div class="flex items-center gap-2">
-                        <input type="text"
-                               id="dashboardClassCodeInput"
-                               name="class_code"
-                               value="{{ old('class_code') }}"
-                               maxlength="10"
-                               placeholder="Leave blank or click Randomize"
-                               class="flex-1 px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm uppercase tracking-wider focus:outline-none focus:border-brand-coral">
-                        <button type="button"
-                                onclick="generateDashboardClassCode()"
-                                class="px-3.5 py-2.5 sm:py-3 rounded-xl bg-sky-100 border-3 border-sky-300 text-brand-coral font-black text-xs hover:bg-sky-200 transition-colors cursor-pointer shrink-0">
-                            🎲 Randomize
-                        </button>
-                    </div>
-                    <p class="text-[11px] font-bold text-slate-400 mt-1">4–10 letters/numbers. Leave blank to auto-generate.</p>
-                    @error('class_code')
-                        <p class="text-xs font-bold text-red-600 mt-1">{{ $message }}</p>
-                    @enderror
+                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Section (Optional)</label>
+                    <input type="text" name="section" placeholder="e.g. Section A" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral">
                 </div>
 
                 <div class="pt-2 flex justify-end gap-2">
@@ -313,18 +286,6 @@
             </form>
         </div>
     </div>
-
-    <script>
-        function generateDashboardClassCode() {
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-            let code = '';
-            for (let i = 0; i < 6; i++) {
-                code += chars.charAt(Math.floor(Math.random() * chars.length));
-            }
-            const input = document.getElementById('dashboardClassCodeInput');
-            if (input) input.value = code;
-        }
-    </script>
 @else
     <!-- 🔑 JOIN CLASS MODAL -->
     <div id="join-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-3 sm:p-4">

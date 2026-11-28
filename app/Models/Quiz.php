@@ -10,7 +10,6 @@ class Quiz extends Model
         'title',
         'description',
         'subject',
-        'grade_level',
         'class_id',
         'topic_id',
         'type',
@@ -18,7 +17,6 @@ class Quiz extends Model
         'published_at',
         'deadline_at',
         'max_attempts',
-        'target_student_ids',
         'is_published',
         'status',
     ];
@@ -26,25 +24,11 @@ class Quiz extends Model
     protected function casts(): array
     {
         return [
-            'config'             => 'array',
-            'target_student_ids' => 'array',
-            'published_at'       => 'datetime',
-            'deadline_at'        => 'datetime',
-            'is_published'       => 'boolean',
+            'config'       => 'array',
+            'published_at' => 'datetime',
+            'deadline_at'  => 'datetime',
+            'is_published' => 'boolean',
         ];
-    }
-
-    public function isAssignedToStudent(int $studentId): bool
-    {
-        $targets = is_array($this->target_student_ids)
-            ? $this->target_student_ids
-            : (is_string($this->target_student_ids) ? json_decode($this->target_student_ids, true) : null);
-
-        if (empty($targets)) {
-            return true;
-        }
-
-        return in_array($studentId, array_map('intval', $targets), true);
     }
 
     public function isPublished(): bool

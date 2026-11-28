@@ -35,18 +35,13 @@ class GroqService
         return $client;
     }
 
-    public function getAvailableModels(bool $forceRefresh = false): array
+    public function getAvailableModels(): array
     {
         if (empty($this->apiKey)) {
             return [];
         }
 
-        $cacheKey = 'groq_available_models_' . md5($this->apiKey);
-        if ($forceRefresh) {
-            Cache::forget($cacheKey);
-        }
-
-        return Cache::remember($cacheKey, now()->addHours(6), function () {
+        return Cache::remember('groq_available_models_' . md5($this->apiKey), now()->addHours(24), function () {
             try {
                 $response = $this->client()->timeout(10)->get('https://api.groq.com/openai/v1/models');
                 if ($response->successful()) {
@@ -61,30 +56,33 @@ class GroqService
         });
     }
 
-    protected function resolveModel(bool $forceRefresh = false): string
+    protected function resolveModel(): string
     {
-        $available = $this->getAvailableModels($forceRefresh);
+        $available = $this->getAvailableModels();
 
-        if (!empty($available) && in_array($this->model, $available, true)) {
+        if (!empty($available) && in_array($this->model, $available)) {
             return $this->model;
         }
 
         $preferredList = [
             'llama-3.3-70b-versatile',
             'llama-3.1-8b-instant',
-            'meta-llama/llama-4-scout-17b-16e-instruct',
+            'llama3-70b-8192',
+            'llama3-8b-8192',
+            'llama-3.1-70b-versatile',
+            'mixtral-8x7b-32768',
             'gemma2-9b-it',
         ];
 
         foreach ($preferredList as $pref) {
-            if (in_array($pref, $available, true)) {
+            if (in_array($pref, $available)) {
                 return $pref;
             }
         }
 
         if (!empty($available)) {
             foreach ($available as $modId) {
-                if (!preg_match('/(whisper|guard|canopylabs|orpheus|tts|audio)/i', $modId)) {
+                if (!preg_match('/(whisper|guard|canopylabs|orpheus|tts|audio|vision)/i', $modId)) {
                     return $modId;
                 }
             }
@@ -93,30 +91,30 @@ class GroqService
         return 'llama-3.3-70b-versatile';
     }
 
-    protected function getCandidateVisionModels(bool $forceRefresh = false): array
+    protected function resolveVisionModel(): string
     {
-        $available = $this->getAvailableModels($forceRefresh);
+        $available = $this->getAvailableModels();
 
         $preferredVision = [
             'meta-llama/llama-4-scout-17b-16e-instruct',
             'meta-llama/llama-4-maverick-17b-128e-instruct',
+            'llama-3.2-90b-vision-preview',
+            'llama-3.2-11b-vision-preview',
         ];
 
-        $candidates = [];
-
         foreach ($preferredVision as $pref) {
-            if (empty($available) || in_array($pref, $available, true)) {
-                $candidates[] = $pref;
+            if (in_array($pref, $available)) {
+                return $pref;
             }
         }
 
         foreach ($available as $modId) {
-            if (preg_match('/(llama-4|vision|multimodal)/i', $modId) && !in_array($modId, $candidates, true)) {
-                $candidates[] = $modId;
+            if (preg_match('/(vision|llama-4)/i', $modId)) {
+                return $modId;
             }
         }
 
-        return !empty($candidates) ? $candidates : $preferredVision;
+        return 'meta-llama/llama-4-scout-17b-16e-instruct';
     }
 
     protected function resolveWhisperModel(): string
@@ -130,7 +128,7 @@ class GroqService
         ];
 
         foreach ($preferredWhisper as $pref) {
-            if (in_array($pref, $available, true)) {
+            if (in_array($pref, $available)) {
                 return $pref;
             }
         }
@@ -146,7 +144,7 @@ class GroqService
 
         $activeModel = $this->resolveModel();
 
-        $response = $this->client()->timeout(20)->post($this->apiUrl, [
+        $response = $this->client()->timeout(15)->post($this->apiUrl, [
             'model' => $activeModel,
             'messages' => [
                 [
@@ -214,34 +212,36 @@ class GroqService
     public function extractTextFromDocx(string $filePath): string
     {
         if (!class_exists(ZipArchive::class)) {
-            return $this->extractReadableStringsFromBinary($filePath);
+            throw new Exception('PHP ZipArchive extension is required to read Word (.docx) files.');
         }
 
         $zip = new ZipArchive();
         if ($zip->open($filePath) !== true) {
-            return $this->extractReadableStringsFromBinary($filePath);
+            throw new Exception('Unable to open the uploaded Word document.');
         }
 
         $xmlContent = $zip->getFromName('word/document.xml');
         $zip->close();
 
         if ($xmlContent === false) {
-            return '';
+            throw new Exception('Could not read document text from the Word (.docx) file.');
         }
 
         $xmlContent = str_replace(['</w:p>', '</w:tr>', '<w:br/>'], ["\n", "\n", ' '], $xmlContent);
-        return $this->normalizeToUtf8(strip_tags($xmlContent));
+        $plainText = strip_tags($xmlContent);
+
+        return $this->normalizeToUtf8($plainText);
     }
 
     public function extractTextFromPptx(string $filePath): string
     {
         if (!class_exists(ZipArchive::class)) {
-            return $this->extractReadableStringsFromBinary($filePath);
+            throw new Exception('PHP ZipArchive extension is required to read PowerPoint (.pptx) files.');
         }
 
         $zip = new ZipArchive();
         if ($zip->open($filePath) !== true) {
-            return $this->extractReadableStringsFromBinary($filePath);
+            throw new Exception('Unable to open the uploaded PowerPoint file.');
         }
 
         $slidesText = [];
@@ -258,89 +258,6 @@ class GroqService
         $zip->close();
 
         return $this->normalizeToUtf8(implode("\n", $slidesText));
-    }
-
-    public function extractTextFromXlsx(string $filePath): string
-    {
-        if (!class_exists(ZipArchive::class)) {
-            return $this->extractReadableStringsFromBinary($filePath);
-        }
-
-        $zip = new ZipArchive();
-        if ($zip->open($filePath) !== true) {
-            return $this->extractReadableStringsFromBinary($filePath);
-        }
-
-        $chunks = [];
-        $shared = $zip->getFromName('xl/sharedStrings.xml');
-        if ($shared !== false) {
-            $chunks[] = strip_tags(str_replace('</si>', ' ', $shared));
-        }
-
-        for ($i = 0; $i < $zip->numFiles; $i++) {
-            $entryName = $zip->getNameIndex($i);
-            if (preg_match('#^xl/worksheets/sheet\d+\.xml$#', $entryName)) {
-                $xml = $zip->getFromIndex($i);
-                if ($xml !== false) {
-                    $chunks[] = strip_tags(str_replace('</row>', "\n", $xml));
-                }
-            }
-        }
-        $zip->close();
-
-        return $this->normalizeToUtf8(implode("\n", $chunks));
-    }
-
-    public function extractTextFromOpenDocument(string $filePath): string
-    {
-        if (!class_exists(ZipArchive::class)) {
-            return $this->extractReadableStringsFromBinary($filePath);
-        }
-
-        $zip = new ZipArchive();
-        if ($zip->open($filePath) !== true) {
-            return $this->extractReadableStringsFromBinary($filePath);
-        }
-
-        $xml = $zip->getFromName('content.xml');
-        $zip->close();
-
-        if ($xml === false) {
-            return '';
-        }
-
-        $xml = str_replace(['</text:p>', '</text:h>', '</table:table-row>'], ["\n", "\n", "\n"], $xml);
-        return $this->normalizeToUtf8(strip_tags($xml));
-    }
-
-    public function extractTextFromRtf(string $filePath): string
-    {
-        $raw = (string) @file_get_contents($filePath);
-        $text = preg_replace('/\{\\\\*\\\\[^{}]+\}|\\\\[a-z]+\d* ?|[{}]/i', ' ', $raw);
-        return $this->normalizeToUtf8((string) $text);
-    }
-
-    protected function extractReadableStringsFromBinary(string $filePath): string
-    {
-        $raw = @file_get_contents($filePath);
-        if ($raw === false || $raw === '') {
-            return '';
-        }
-
-        // First try UTF-16LE (common in legacy .doc/.xls)
-        $utf16 = @mb_convert_encoding($raw, 'UTF-8', 'UTF-16LE');
-        if ($utf16 && preg_match_all('/[\p{L}\p{N}\s.,?!;:\'"()\-]{8,}/u', $utf16, $uMatches)) {
-            $joined = implode(' ', $uMatches[0]);
-            if (mb_strlen(trim($joined)) >= 40) {
-                return $this->normalizeToUtf8($joined);
-            }
-        }
-
-        if (preg_match_all('/[\x20-\x7E]{6,}/', $raw, $matches)) {
-            return $this->normalizeToUtf8(implode(' ', $matches[0]));
-        }
-
-        return '';
     }
 
     public function transcribeAudioOrVideo(string $filePath, string $originalFilename): string
@@ -367,7 +284,7 @@ class GroqService
 
         if ($response->failed()) {
             if ($response->status() === 413) {
-                throw new Exception("The audio/video file exceeds Groq's 25MB transcription upload limit. Please upload a smaller or compressed file.");
+                throw new Exception("The audio/video file exceeds Groq's transcription upload limit (25MB on free tier). Please upload a smaller or compressed file.");
             }
             $errorMsg = $response->json()['error']['message'] ?? $response->body();
             Log::error("Groq Whisper Transcription Error ({$response->status()}) [Model: {$whisperModel}]: {$errorMsg}");
@@ -400,7 +317,7 @@ class GroqService
 
         $text = html_entity_decode($text, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
         $cleaned = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', ' ', $text);
-
+        
         if ($cleaned !== null) {
             $text = $cleaned;
         }
@@ -411,41 +328,16 @@ class GroqService
         return trim($text);
     }
 
-    protected function extractAnyFileText(string $filePath, string $ext): string
+    protected function cachedPdfText(string $pdfFilePath): string
     {
-        $text = match ($ext) {
-            'pdf'                     => $this->extractTextFromPdf($filePath),
-            'docx'                    => $this->extractTextFromDocx($filePath),
-            'pptx'                    => $this->extractTextFromPptx($filePath),
-            'xlsx'                    => $this->extractTextFromXlsx($filePath),
-            'odt', 'odp', 'ods'       => $this->extractTextFromOpenDocument($filePath),
-            'rtf'                     => $this->extractTextFromRtf($filePath),
-            'html', 'htm', 'xml'      => $this->normalizeToUtf8(strip_tags((string) @file_get_contents($filePath))),
-            'doc', 'xls', 'ppt'       => $this->extractReadableStringsFromBinary($filePath),
-            default                   => $this->normalizeToUtf8((string) @file_get_contents($filePath)),
-        };
-
-        if (mb_strlen(trim($text)) < 15) {
-            $fallback = $this->extractReadableStringsFromBinary($filePath);
-            if (mb_strlen($fallback) > mb_strlen($text)) {
-                $text = $fallback;
-            }
-        }
-
-        return $text;
-    }
-
-    protected function cachedFileText(string $filePath, string $originalFilename = ''): string
-    {
-        if (empty($filePath) || !file_exists($filePath)) {
+        if (empty($pdfFilePath) || !file_exists($pdfFilePath)) {
             return '';
         }
 
-        $ext = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION) ?: pathinfo($filePath, PATHINFO_EXTENSION));
-        $key = 'file_text_' . md5($filePath . '|' . $ext . '|' . filemtime($filePath));
+        $key = 'pdf_text_' . md5($pdfFilePath . '|' . filemtime($pdfFilePath));
 
-        return Cache::remember($key, now()->addHours(6), function () use ($filePath, $ext) {
-            return $this->extractAnyFileText($filePath, $ext);
+        return Cache::remember($key, now()->addHours(6), function () use ($pdfFilePath) {
+            return $this->extractTextFromPdf($pdfFilePath);
         });
     }
 
@@ -459,7 +351,7 @@ class GroqService
             throw new Exception("GROQ_API_KEY is missing in your .env file.");
         }
 
-        $documentText = mb_substr($this->cachedFileText($pdfFilePath, $moduleTitle), 0, 8000);
+        $documentText = mb_substr($this->cachedPdfText($pdfFilePath), 0, 8000);
 
         $system = "You are BrainBalance AI, a friendly elementary school tutor.\n" .
                   "The student is reading a study module titled '{$moduleTitle}'.\n" .
@@ -522,19 +414,14 @@ class GroqService
         }
 
         $ext = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION) ?: pathinfo($filePath, PATHINFO_EXTENSION));
-        $mime = @mime_content_type($filePath) ?: '';
 
         // 1. Photos / Worksheet Images -> Groq Vision
-        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'], true) || str_starts_with($mime, 'image/')) {
+        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
             return $this->generateQuizFromImage($filePath, $ext, $subject, $gradeLevel, $itemCount, $questionType, $cleanTypeCounts, $difficulty);
         }
 
         // 2. Audio & Video -> Groq Whisper Transcription -> Text Quiz Generator
-        if (
-            in_array($ext, ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'mp4', 'webm', 'mpeg', 'mpga', 'mov', 'avi', 'mkv', 'aac', 'wma'], true)
-            || str_starts_with($mime, 'audio/')
-            || str_starts_with($mime, 'video/')
-        ) {
+        if (in_array($ext, ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'mp4', 'webm', 'mpeg', 'mpga'], true)) {
             $transcript = $this->transcribeAudioOrVideo($filePath, $originalFilename);
             if (empty($transcript) || mb_strlen($transcript) < 15) {
                 throw new Exception('No clear spoken words could be transcribed from the uploaded audio/video file.');
@@ -542,11 +429,18 @@ class GroqService
             return $this->generateQuizFromText($transcript, $subject, $gradeLevel, $itemCount, $questionType, $cleanTypeCounts, $difficulty);
         }
 
-        // 3. Any Document, Code, Spreadsheet, Archive, or General File
-        $extractedText = $this->cachedFileText($filePath, $originalFilename);
+        // 3. Documents & Text Files
+        $extractedText = match ($ext) {
+            'pdf'              => $this->cachedPdfText($filePath),
+            'docx'             => $this->extractTextFromDocx($filePath),
+            'pptx'             => $this->extractTextFromPptx($filePath),
+            'txt', 'md', 'csv' => $this->normalizeToUtf8((string) @file_get_contents($filePath)),
+            'doc'              => throw new Exception('Legacy .doc files are not supported. Please save your Word document as .docx and try again.'),
+            default            => throw new Exception("Unsupported file format (.{$ext}) for AI quiz generation."),
+        };
 
         if (empty($extractedText) || mb_strlen($extractedText) < 15) {
-            throw new Exception('The uploaded file contains no readable text or visual content. Please upload a file with readable lesson content.');
+            throw new Exception('The uploaded file contains no readable text. Please ensure the file has text content.');
         }
 
         return $this->generateQuizFromText($extractedText, $subject, $gradeLevel, $itemCount, $questionType, $cleanTypeCounts, $difficulty);
@@ -562,55 +456,6 @@ class GroqService
         return $this->generateQuizFromFile($pdfFilePath, 'module.pdf', $subject, $gradeLevel, $itemCount, $questionType);
     }
 
-    protected function encodeImageForGroqVision(string $imagePath, string $ext): string
-    {
-        $rawBytes = @file_get_contents($imagePath);
-        if ($rawBytes === false) {
-            throw new Exception('Unable to read the uploaded image file.');
-        }
-
-        // Convert non-standard formats (gif/bmp) or resize oversized images (> 3.2MB) via GD
-        $needsConversion = !in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) || strlen($rawBytes) > 3300000;
-
-        if ($needsConversion && function_exists('imagecreatefromstring')) {
-            $srcImg = @imagecreatefromstring($rawBytes);
-            if ($srcImg !== false) {
-                $origW = imagesx($srcImg);
-                $origH = imagesy($srcImg);
-                $maxDim = 1600;
-
-                if ($origW > $maxDim || $origH > $maxDim) {
-                    $scale = min($maxDim / $origW, $maxDim / $origH);
-                    $newW = max(1, (int) round($origW * $scale));
-                    $newH = max(1, (int) round($origH * $scale));
-                    $dstImg = imagecreatetruecolor($newW, $newH);
-                    $white = imagecolorallocate($dstImg, 255, 255, 255);
-                    imagefill($dstImg, 0, 0, $white);
-                    imagecopyresampled($dstImg, $srcImg, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
-                    imagedestroy($srcImg);
-                    $srcImg = $dstImg;
-                }
-
-                ob_start();
-                imagejpeg($srcImg, null, 85);
-                $jpegBytes = ob_get_clean();
-                imagedestroy($srcImg);
-
-                if (!empty($jpegBytes)) {
-                    return 'data:image/jpeg;base64,' . base64_encode($jpegBytes);
-                }
-            }
-        }
-
-        $mimeType = match ($ext) {
-            'png'   => 'image/png',
-            'webp'  => 'image/webp',
-            default => 'image/jpeg',
-        };
-
-        return 'data:' . $mimeType . ';base64,' . base64_encode($rawBytes);
-    }
-
     protected function generateQuizFromImage(
         string $imagePath,
         string $ext,
@@ -621,50 +466,43 @@ class GroqService
         array $typeCounts = [],
         string $difficulty = 'mixed'
     ): array {
-        $base64Url = $this->encodeImageForGroqVision($imagePath, $ext);
-        $prompt = $this->buildQuizPrompt('(Study the concepts, problems, and lessons shown in the attached picture as your reference)', $subject, $gradeLevel, $itemCount, $questionType, $typeCounts, $difficulty);
+        $mimeType = match ($ext) {
+            'png'   => 'image/png',
+            'webp'  => 'image/webp',
+            default => 'image/jpeg',
+        };
 
-        $candidates = $this->getCandidateVisionModels(false);
-        $lastError = 'No valid Groq vision model was available.';
-
-        foreach ([false, true] as $refreshed) {
-            if ($refreshed) {
-                $candidates = $this->getCandidateVisionModels(true);
-            }
-
-            foreach ($candidates as $visionModel) {
-                $response = $this->client()->timeout(60)->post($this->apiUrl, [
-                    'model' => $visionModel,
-                    'response_format' => ['type' => 'json_object'],
-                    'messages' => [
-                        [
-                            'role'    => 'user',
-                            'content' => [
-                                ['type' => 'text', 'text' => $prompt],
-                                ['type' => 'image_url', 'image_url' => ['url' => $base64Url]],
-                            ],
-                        ],
-                    ],
-                    'temperature' => 0.2,
-                ]);
-
-                if ($response->successful()) {
-                    $rawContent = $response->json('choices.0.message.content') ?? '{}';
-                    return $this->parseQuizJsonResponse($rawContent, $itemCount);
-                }
-
-                $errorMsg = $response->json()['error']['message'] ?? $response->body();
-                $lastError = "Groq Vision Error ({$response->status()}) [Model: {$visionModel}]: {$errorMsg}";
-                Log::warning($lastError);
-
-                // If not a model-not-found/decommissioned error, stop retrying
-                if (!in_array($response->status(), [400, 404], true)) {
-                    throw new Exception($lastError);
-                }
-            }
+        $imageData = @file_get_contents($imagePath);
+        if ($imageData === false) {
+            throw new Exception('Unable to read the uploaded image file.');
         }
 
-        throw new Exception($lastError);
+        $base64Url = 'data:' . $mimeType . ';base64,' . base64_encode($imageData);
+        $prompt = $this->buildQuizPrompt('(See attached lesson/worksheet image)', $subject, $gradeLevel, $itemCount, $questionType, $typeCounts, $difficulty);
+        $visionModel = $this->resolveVisionModel();
+
+        $response = $this->client()->timeout(60)->post($this->apiUrl, [
+            'model' => $visionModel,
+            'messages' => [
+                [
+                    'role'    => 'user',
+                    'content' => [
+                        ['type' => 'text', 'text' => $prompt],
+                        ['type' => 'image_url', 'image_url' => ['url' => $base64Url]],
+                    ],
+                ],
+            ],
+            'temperature' => 0.2,
+        ]);
+
+        if ($response->failed()) {
+            $errorMsg = $response->json()['error']['message'] ?? $response->body();
+            Log::error("Groq Vision Quiz Error ({$response->status()}) [Model: {$visionModel}]: {$errorMsg}");
+            throw new Exception("Groq Vision Error ({$response->status()}): {$errorMsg}");
+        }
+
+        $rawContent = $response->json('choices.0.message.content') ?? '{}';
+        return $this->parseQuizJsonResponse($rawContent, $itemCount);
     }
 
     protected function generateQuizFromText(
@@ -678,14 +516,9 @@ class GroqService
     ): array {
         $truncatedText = mb_substr($sourceText, 0, 12000);
 
-        $systemPrompt = "You are an elementary school teacher creating a {$gradeLevel} {$subject} quiz. " .
-            "Generate EXACTLY {$itemCount} standalone questions using the provided lesson material strictly as conceptual reference. " .
-            "NEVER mention 'the document', 'the file', 'the text', 'the passage', 'the lesson', 'the image', 'the video', or 'the source material' in any question. " .
-            "Adjust vocabulary, sentence structure, and complexity specifically for {$gradeLevel} students. " .
-            "Return a valid JSON object containing an array of EXACTLY {$itemCount} question objects.";
-
-        $userPrompt  = $this->buildQuizPrompt($truncatedText, $subject, $gradeLevel, $itemCount, $questionType, $typeCounts, $difficulty);
-        $activeModel = $this->resolveModel();
+        $systemPrompt = "You are an AI educational assistant. Generate EXACTLY {$itemCount} questions based ONLY on the provided lesson content. You must return a JSON object containing an array of EXACTLY {$itemCount} question objects. Do not stop until you have generated all {$itemCount} questions.";
+        $userPrompt   = $this->buildQuizPrompt($truncatedText, $subject, $gradeLevel, $itemCount, $questionType, $typeCounts, $difficulty);
+        $activeModel  = $this->resolveModel();
 
         $response = $this->client()->timeout(50)->post($this->apiUrl, [
             'model' => $activeModel,
@@ -694,7 +527,7 @@ class GroqService
                 ['role' => 'system', 'content' => $systemPrompt],
                 ['role' => 'user', 'content' => $userPrompt],
             ],
-            'temperature' => 0.25,
+            'temperature' => 0.2,
         ]);
 
         if ($response->failed()) {
@@ -723,11 +556,6 @@ class GroqService
             default  => "Distribute \"difficulty_level\" evenly across \"easy\", \"medium\", and \"hard\".",
         };
 
-        $referenceRules = "PEDAGOGICAL & REFERENCE RULES:\n" .
-            "- Target Audience: {$gradeLevel} elementary students studying {$subject}. Match reading level, vocabulary, and problem complexity to {$gradeLevel}.\n" .
-            "- Use the Reference Material below ONLY to identify the topics, skills, rules, and examples to test.\n" .
-            "- DO NOT refer to the source material in the questions (forbidden phrases: 'According to the text', 'Based on the document', 'In the file', 'From the passage', 'In the picture/video/lesson above'). Write natural, standalone quiz questions.\n\n";
-
         if (!empty($typeCounts)) {
             $breakdownLines = [];
             foreach ($typeCounts as $tName => $cnt) {
@@ -736,11 +564,10 @@ class GroqService
             $breakdownText = implode("\n", $breakdownLines);
 
             return "Subject: {$subject}\n" .
-                "Student Grade Level: {$gradeLevel}\n" .
+                "Grade Level: {$gradeLevel}\n" .
                 "Total Questions Required: {$itemCount}\n\n" .
-                $referenceRules .
                 "REQUIRED QUESTION TYPE BREAKDOWN:\n{$breakdownText}\n\n" .
-                "Reference Material:\n{$lessonContent}\n\n" .
+                "Lesson Content:\n{$lessonContent}\n\n" .
                 "SCHEMA RULES PER QUESTION TYPE:\n" .
                 "- \"multiple_choice\": \"options\" has 4 choices; \"correct_answer\" is the exact string of the 1 right choice; \"correct_answers\" is [\"exact right choice\"]; \"matching_pairs\" is [].\n" .
                 "- \"multiple_select\": \"options\" has 4-5 choices with at least 2 right answers; \"correct_answers\" is an array of ALL right option strings; \"correct_answer\" is the first right choice; \"matching_pairs\" is [].\n" .
@@ -770,15 +597,14 @@ class GroqService
 
         $typeInstruction = match ($questionType) {
             'identification', 'short_answer' => "All {$itemCount} questions MUST be direct short answer questions with \"type\": \"short_answer\". Set \"options\" to []. \"correct_answer\" must be a short, clear phrase or single word.",
-            default => "All {$itemCount} questions MUST be multiple-choice with \"type\": \"multiple_choice\". Populate \"options\" with exactly 4 choices. \"correct_answer\" MUST match one of the choices in \"options\" exactly."
+            default          => "All {$itemCount} questions MUST be multiple-choice with \"type\": \"multiple_choice\". Populate \"options\" with exactly 4 choices. \"correct_answer\" MUST match one of the choices in \"options\" exactly."
         };
 
         return "Subject: {$subject}\n" .
-            "Student Grade Level: {$gradeLevel}\n" .
+            "Grade Level: {$gradeLevel}\n" .
             "Target Item Count: {$itemCount}\n" .
             "Question Format: {$questionType}\n\n" .
-            $referenceRules .
-            "Reference Material:\n{$lessonContent}\n\n" .
+            "Lesson Content:\n{$lessonContent}\n\n" .
             "CRITICAL REQUIREMENTS:\n" .
             "1. Generate EXACTLY {$itemCount} questions. The 'questions' array MUST contain {$itemCount} elements.\n" .
             "2. {$typeInstruction}\n" .
