@@ -225,6 +225,40 @@
 
             @include('partials.medal-box')
 
+            @php
+                $visibleDashboardQuizzes = collect($recentQuizzes ?? []);
+                if (!Auth::user()->isTeacher() && Auth::user()->role !== 'admin') {
+                    $currentStudentId = (int) Auth::id();
+                    $visibleDashboardQuizzes = $visibleDashboardQuizzes->filter(function ($quiz) use ($currentStudentId) {
+                        if (method_exists($quiz, 'isPublished') && !$quiz->isPublished()) {
+                            return false;
+                        }
+
+                        $config = is_array($quiz->config) ? $quiz->config : [];
+                        $rawTargets = $config['target_student_ids'] ?? null;
+
+                        if (is_string($rawTargets)) {
+                            $rawTargets = json_decode($rawTargets, true);
+                        }
+
+                        if (!is_array($rawTargets) || empty($rawTargets)) {
+                            return true;
+                        }
+
+                        $targets = array_values(array_unique(array_filter(
+                            array_map('intval', $rawTargets),
+                            fn ($id) => $id > 0
+                        )));
+
+                        if (empty($targets)) {
+                            return true;
+                        }
+
+                        return in_array($currentStudentId, $targets, true);
+                    })->values();
+                }
+            @endphp
+
             <div class="card-tactile flex-1">
                 <div class="flex justify-between items-center mb-4 sm:mb-6 pb-3 border-b-4 border-dashed border-brand-border">
                     <h3 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
@@ -235,14 +269,28 @@
                     </a>
                 </div>
 
-                @if(isset($recentQuizzes) && count($recentQuizzes) > 0)
+                @if($visibleDashboardQuizzes->count() > 0)
                     <div class="flex flex-col gap-3.5">
-                        @foreach($recentQuizzes as $quiz)
+                        @foreach($visibleDashboardQuizzes as $quiz)
+                            @php
+                                $dashConfig = is_array($quiz->config) ? $quiz->config : [];
+                                $dashTargets = is_string($dashConfig['target_student_ids'] ?? null)
+                                    ? json_decode($dashConfig['target_student_ids'], true)
+                                    : ($dashConfig['target_student_ids'] ?? []);
+                                $isSpecialExam = is_array($dashTargets) && !empty(array_filter(array_map('intval', $dashTargets), fn ($id) => $id > 0));
+                            @endphp
                             <div class="bg-brand-bg border-3 border-brand-border rounded-2xl p-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 hover:border-sky-300 transition-colors">
                                 <div>
-                                    <span class="inline-block px-2 py-0.5 rounded-md bg-white border border-sky-200 text-[10px] font-black text-brand-coral uppercase mb-1">
-                                        {{ $quiz->classroom->name ?? 'General' }}
-                                    </span>
+                                    <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                                        <span class="inline-block px-2 py-0.5 rounded-md bg-white border border-sky-200 text-[10px] font-black text-brand-coral uppercase">
+                                            {{ $quiz->classroom->name ?? 'General' }}
+                                        </span>
+                                        @if($isSpecialExam)
+                                            <span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-black text-[10px]">
+                                                🌟 Special Exam
+                                            </span>
+                                        @endif
+                                    </div>
                                     <h5 class="font-black text-xs sm:text-sm text-brand-text leading-snug">{{ $quiz->title }}</h5>
                                 </div>
 
