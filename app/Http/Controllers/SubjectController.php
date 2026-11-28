@@ -75,6 +75,14 @@ class SubjectController extends Controller
     {
         return match (strtolower($ext)) {
             'pdf'         => 'application/pdf',
+            'doc'         => 'application/msword',
+            'docx'        => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'ppt'         => 'application/vnd.ms-powerpoint',
+            'pptx'        => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'xls'         => 'application/vnd.ms-excel',
+            'xlsx'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'txt'         => 'text/plain',
+            'csv'         => 'text/csv',
             'png'         => 'image/png',
             'jpg', 'jpeg' => 'image/jpeg',
             'gif'         => 'image/gif',
@@ -138,16 +146,48 @@ class SubjectController extends Controller
         if ($user->isStudent()) {
             $relations['quizzes'] = fn ($q) => $q->whereNotNull('published_at')->with('questions')->latest();
             $classroom->load($relations);
-            $classroom->setRelation(
-                'quizzes',
-                $classroom->quizzes->filter(fn ($q) => $q->isPublished())->values()
-            );
+
+            $visibleQuizzes = $classroom->quizzes->filter(function ($q) use ($user) {
+                if (!$q->isPublished()) {
+                    return false;
+                }
+                $targets = is_array($q->target_student_ids ?? null)
+                    ? $q->target_student_ids
+                    : (is_string($q->target_student_ids ?? null) ? json_decode($q->target_student_ids, true) : null);
+
+                if (!empty($targets)) {
+                    return in_array((int) $user->id, array_map('intval', $targets), true);
+                }
+                return true;
+            })->values();
+
+            $classroom->setRelation('quizzes', $visibleQuizzes);
+
+            $visibleAnnouncements = $classroom->announcements->filter(function ($ann) use ($user) {
+                if (($ann->type ?? '') === 'quiz' && $ann->quiz) {
+                    $targets = is_array($ann->quiz->target_student_ids ?? null)
+                        ? $ann->quiz->target_student_ids
+                        : (is_string($ann->quiz->target_student_ids ?? null) ? json_decode($ann->quiz->target_student_ids, true) : null);
+
+                    if (!empty($targets)) {
+                        return in_array((int) $user->id, array_map('intval', $targets), true);
+                    }
+                }
+                return true;
+            })->values();
+
+            $classroom->setRelation('announcements', $visibleAnnouncements);
         } else {
             $relations[] = 'quizzes.questions';
             $classroom->load($relations);
         }
 
-        return view('subjects.show', compact('classroom'));
+        $assignmentMetrics = class_exists(AssignmentController::class)
+            && method_exists(AssignmentController::class, 'buildPerformanceMetrics')
+            ? AssignmentController::buildPerformanceMetrics($user, $classroom->id)
+            : [];
+
+        return view('subjects.show', compact('classroom', 'assignmentMetrics'));
     }
 
     public function storeAnnouncement(Request $request, Classroom $classroom)
@@ -158,16 +198,17 @@ class SubjectController extends Controller
         $type = $request->input('type', 'text');
 
         $rules = [
-            'type'    => 'required|in:text,file,video,quiz,assignment',
-            'title'   => 'nullable|string|max:255',
-            'content' => 'nullable|string|max:5000',
+            'type'              => 'required|in:text,file,video,quiz,assignment',
+            'title'             => 'nullable|string|max:255',
+            'content'           => 'nullable|string|max:5000',
+            'module_section_id' => 'nullable|integer',
         ];
 
         if ($type === 'text') {
             $rules['content'] = 'required|string|max:5000';
         } elseif ($type === 'file') {
             $rules['title'] = 'required|string|max:255';
-            $rules['file']  = 'required|file|max:51200';
+            $rules['file']  = 'required|file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv|max:51200';
         } elseif ($type === 'video') {
             $rules['title']      = 'required|string|max:255';
             $rules['video_file'] = 'nullable|file|mimes:mp4,webm,ogg,mov,avi,mkv|max:51200';
@@ -178,7 +219,7 @@ class SubjectController extends Controller
             $rules['title']   = 'required|string|max:255';
             $rules['content'] = 'required|string|max:5000';
             $rules['due_at']  = 'required|date';
-            $rules['points']  = 'nullable|integer|min:1|max:1000';
+            $rules['points']  = 'nullable|integer|min:1|max:5000';
             $rules['file']    = 'nullable|file|max:51200';
         }
 
@@ -189,6 +230,7 @@ class SubjectController extends Controller
         }
 
         $disk = $this->activeDisk();
+        $moduleSectionId = $request->filled('module_section_id') ? (int) $request->input('module_section_id') : null;
 
         $data = [
             'class_id'   => $classroom->id,
@@ -197,6 +239,10 @@ class SubjectController extends Controller
             'title'      => $validated['title'] ?? null,
             'content'    => trim((string) ($validated['content'] ?? '')),
         ];
+
+        if ($moduleSectionId && Schema::hasColumn('announcements', 'module_section_id')) {
+            $data['module_section_id'] = $moduleSectionId;
+        }
 
         try {
             if ($type === 'file' && $request->hasFile('file')) {
@@ -207,14 +253,19 @@ class SubjectController extends Controller
                 }
                 $ext = strtolower($file->getClientOriginalExtension() ?: 'file');
 
-                $module = Module::create([
+                $moduleAttrs = [
                     'class_id'  => $classroom->id,
                     'title'     => $validated['title'],
                     'file_name' => $file->getClientOriginalName(),
                     'file_path' => $path,
                     'file_type' => $ext,
                     'file_size' => $file->getSize(),
-                ]);
+                ];
+                if ($moduleSectionId && Schema::hasColumn('modules', 'module_section_id')) {
+                    $moduleAttrs['module_section_id'] = $moduleSectionId;
+                }
+
+                $module = Module::create($moduleAttrs);
 
                 $data['file_path'] = $path;
                 $data['file_name'] = $file->getClientOriginalName();
@@ -232,14 +283,19 @@ class SubjectController extends Controller
                     }
                     $ext = strtolower($video->getClientOriginalExtension() ?: 'mp4');
 
-                    $module = Module::create([
+                    $moduleAttrs = [
                         'class_id'  => $classroom->id,
                         'title'     => $validated['title'],
                         'file_name' => $video->getClientOriginalName(),
                         'file_path' => $path,
                         'file_type' => $ext,
                         'file_size' => $video->getSize(),
-                    ]);
+                    ];
+                    if ($moduleSectionId && Schema::hasColumn('modules', 'module_section_id')) {
+                        $moduleAttrs['module_section_id'] = $moduleSectionId;
+                    }
+
+                    $module = Module::create($moduleAttrs);
 
                     $data['file_path'] = $path;
                     $data['file_name'] = $video->getClientOriginalName();
@@ -291,7 +347,7 @@ class SubjectController extends Controller
 
         $messages = [
             'text'       => 'Announcement posted to class!',
-            'file'       => 'File material posted to class!',
+            'file'       => 'Document material posted to class!',
             'video'      => 'Video lesson posted to class!',
             'quiz'       => 'Quiz quest posted to class!',
             'assignment' => 'Assignment posted and added to student Assignment tabs!',

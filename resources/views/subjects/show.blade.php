@@ -27,7 +27,7 @@
             ? 'linear-gradient(135deg, #DCFCE7 0%, #FFFFFF 60%, #FEF9C3 100%)'
             : 'linear-gradient(135deg, #FEF3C7 0%, #FFFFFF 60%, #EEF6FF 100%)');
 
-    // Module sections created for this classroom (with separated teacher notes per module)
+    // Module sections created for this classroom
     $moduleSections = \Illuminate\Support\Facades\Schema::hasTable('module_sections')
         ? \App\Models\ModuleSection::where('class_id', $classroom->id)
             ->orderBy('position')
@@ -42,7 +42,6 @@
         : collect();
 
     // Separate unassigned stream posts & files from those organized inside a Module Section
-    // Checks both announcement.module_section_id and linked module.module_section_id
     $generalAnnouncements = $classroom->announcements
         ->filter(function ($p) {
             $secId = (int) ($p->module_section_id ?? ($p->module->module_section_id ?? 0));
@@ -53,7 +52,17 @@
     $generalLegacyModules = $legacyModules
         ->filter(fn ($m) => (int) ($m->module_section_id ?? 0) === 0);
 
-    // Teacher Student Performance Metrics (Top 3 + Per-Quiz Average % Breakdown)
+    // Assignment XP & Completion metrics for this classroom
+    $assignmentMetrics = $assignmentMetrics ?? (
+        class_exists(\App\Http\Controllers\AssignmentController::class)
+        && method_exists(\App\Http\Controllers\AssignmentController::class, 'buildPerformanceMetrics')
+            ? \App\Http\Controllers\AssignmentController::buildPerformanceMetrics(Auth::user(), $classroom->id)
+            : []
+    );
+    $assignmentRowsByStudent = collect($assignmentMetrics['student_rows'] ?? [])
+        ->keyBy(fn ($row) => $row['student']->id);
+
+    // Teacher Student Performance Metrics
     $classQuizzes = isset($classroom->quizzes) ? $classroom->quizzes : collect();
     $studentPerformances = collect();
 
@@ -73,7 +82,7 @@
 
         $attemptsByStudent = $allClassAttempts->groupBy($attemptUserCol);
 
-        $studentPerformances = $classroom->students->map(function ($student) use ($classQuizzes, $attemptsByStudent) {
+        $studentPerformances = $classroom->students->map(function ($student) use ($classQuizzes, $attemptsByStudent, $assignmentRowsByStudent) {
             $studentAttempts = $attemptsByStudent->get($student->id, collect());
             $perQuiz      = [];
             $quizAverages = [];
@@ -109,13 +118,19 @@
 
             $quizzesTaken = count($quizAverages);
             $overallAvg   = $quizzesTaken > 0 ? round(collect($quizAverages)->avg(), 1) : null;
+            $assignRow    = $assignmentRowsByStudent->get($student->id);
 
             return [
-                'student'       => $student,
-                'overall_avg'   => $overallAvg,
-                'has_attempts'  => $quizzesTaken > 0,
-                'quizzes_taken' => $quizzesTaken,
-                'per_quiz'      => $perQuiz,
+                'student'            => $student,
+                'overall_avg'        => $overallAvg,
+                'has_attempts'       => $quizzesTaken > 0,
+                'quizzes_taken'      => $quizzesTaken,
+                'per_quiz'           => $perQuiz,
+                'assign_submitted'   => $assignRow['submitted'] ?? 0,
+                'assign_total'       => $assignRow['assigned'] ?? 0,
+                'assign_xp'          => $assignRow['earned_xp'] ?? 0,
+                'assign_possible_xp' => $assignRow['possible_xp'] ?? 0,
+                'assign_avg'         => $assignRow['average_score'] ?? null,
             ];
         })->sort(function ($a, $b) {
             if ($a['has_attempts'] !== $b['has_attempts']) {
@@ -179,6 +194,12 @@
     </script>
 @endif
 
+<!-- CLIPBOARD COPY TOAST (Dedicated, never triggers badge popup) -->
+<div id="clipboard-copy-toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-2xl bg-[#0066D6] text-white border-3 border-white shadow-xl font-black text-xs sm:text-sm">
+    <span>📋</span>
+    <span id="clipboard-copy-toast-text">Class code copied to clipboard!</span>
+</div>
+
 <!-- Header Navigation & Code Display -->
 <div class="mb-6">
     <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -198,7 +219,7 @@
             </div>
             <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-sky-200 text-[10px] font-black uppercase tracking-wider text-brand-coral mb-1">
-                    {{ ucfirst($classroom->subject ?? 'General') }} &bull; Section {{ $classroom->section ?? 'N/A' }}
+                    {{ ucfirst($classroom->subject ?? 'General') }}
                 </div>
                 <h1 class="font-display text-2xl md:text-3xl font-bold text-brand-text leading-tight">
                     {{ $classroom->name }}
@@ -237,7 +258,7 @@
     <div class="lg:col-span-8 flex flex-col gap-6">
 
         <div class="card-tactile">
-            <div class="flex flex-wrap justify-between items-center gap-2 mb-5 pb-3 border-b-4 border-dashed border-brand-border">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-4 pb-3 border-b-4 border-dashed border-brand-border">
                 <h3 class="font-display text-lg font-bold text-brand-text flex items-center gap-2">
                     <span>📣 Class Stream, Modules &amp; Materials</span>
                 </h3>
@@ -251,6 +272,29 @@
                         {{ $moduleSections->count() }} Modules &bull; {{ $classroom->announcements->count() + $legacyModules->count() }} Posts
                     </span>
                 </div>
+            </div>
+
+            <!-- TOP STREAM & UPLOADED MATERIALS FILTER BAR -->
+            <div class="flex flex-wrap items-center gap-2 mb-5 p-3 rounded-2xl bg-[#F8FCFF] border-2 border-[#D4F1FC]">
+                <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 mr-1">Filter:</span>
+                <button type="button" onclick="filterStream('all', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-[#0066D6] text-white font-black text-xs cursor-pointer">
+                    All General Posts
+                </button>
+                <button type="button" onclick="filterStream('text', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
+                    💬 Announcements
+                </button>
+                <button type="button" onclick="filterStream('file', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
+                    📄 Files
+                </button>
+                <button type="button" onclick="filterStream('video', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
+                    🎬 Videos
+                </button>
+                <button type="button" onclick="filterStream('quiz', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
+                    🧩 Quizzes
+                </button>
+                <button type="button" onclick="filterStream('assignment', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
+                    📝 Assignments
+                </button>
             </div>
 
             @if(session('success'))
@@ -278,6 +322,11 @@
                                 ➕ Build Quiz &rarr;
                             </a>
                         </div>
+                    </div>
+
+                    <!-- Auto-switch notification banner when a video is dropped into File -->
+                    <div id="videoAutoSwitchNotice" class="hidden mb-3 p-2.5 rounded-xl bg-cyan-50 border-2 border-cyan-300 text-cyan-900 text-xs font-black">
+                        🎬 Video file detected — automatically switched post type to <strong>Video</strong>!
                     </div>
 
                     <!-- Type Selector Pills -->
@@ -357,11 +406,18 @@
                         @endif
                     </div>
 
-                    <!-- File Upload Box -->
+                    <!-- Document File Upload Box (Documents Only; Auto-switches if Video) -->
                     <div id="field-file-wrap" class="mb-3 hidden">
-                        <label id="field-file-label" class="block text-[11px] font-black text-slate-500 uppercase mb-1">Attach File (PDF, Doc, Photo, Audio)</label>
-                        <input type="file" name="file" id="field-file"
+                        <label id="field-file-label" class="block text-[11px] font-black text-slate-500 uppercase mb-1">Attach Document (PDF, Word, TXT, PPT, Excel)</label>
+                        <input type="file"
+                               name="file"
+                               id="field-file"
+                               accept=".pdf,.doc,.docx,.txt,.rtf,.odt,.ppt,.pptx,.xls,.xlsx,.csv"
+                               onchange="handleDocumentFileChange(this)"
                                class="w-full p-2 rounded-xl border-2 border-dashed border-[#93C5FD] bg-white text-xs font-bold text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-black file:bg-[#EBF5FF] file:text-[#0066D6] hover:file:bg-[#DBEAFE] cursor-pointer">
+                        <p class="text-[10px] font-bold text-slate-400 mt-1">
+                            Allowed documents: PDF, DOC, DOCX, TXT, RTF, ODT, PPT, PPTX, XLS, XLSX, CSV. Selecting a video automatically switches to Video Lesson.
+                        </p>
                     </div>
 
                     <!-- Video Upload or URL -->
@@ -381,7 +437,7 @@
                         </div>
                     </div>
 
-                    <!-- Assignment Due Date & Points -->
+                    <!-- Assignment Due Date & Points (Any XP number allowed) -->
                     <div id="field-assignment-wrap" class="mb-3 hidden">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
@@ -390,8 +446,8 @@
                                        class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#FDBA74] bg-white font-extrabold text-sm text-brand-text focus:outline-none focus:border-[#FF8400]">
                             </div>
                             <div>
-                                <label class="block text-[11px] font-black text-[#0066D6] uppercase mb-1">⭐ Max Points</label>
-                                <input type="number" name="points" id="field-points" value="{{ old('points', 100) }}" min="1" max="1000"
+                                <label class="block text-[11px] font-black text-[#0066D6] uppercase mb-1">⭐ Max XP Points</label>
+                                <input type="number" name="points" id="field-points" value="{{ old('points', 100) }}" min="1" max="5000" step="1"
                                        class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-sm text-brand-text focus:outline-none focus:border-[#0066D6]">
                             </div>
                         </div>
@@ -537,11 +593,11 @@
                                             $isAudio     = in_array($ext, ['mp3', 'wav', 'm4a', 'aac', 'flac']);
                                             $isPdf       = $ext === 'pdf';
                                         @endphp
-                                        <div class="bg-white border-2 border-[#B8E2F8] rounded-2xl p-3.5">
+                                        <div class="stream-post-card bg-white border-2 border-[#B8E2F8] rounded-2xl p-3.5" data-post-type="{{ $postType }}">
                                             <div class="flex items-start justify-between gap-2 mb-1.5">
                                                 <div>
                                                     <span class="px-2 py-0.5 rounded-full bg-sky-100 text-[#0066D6] font-black text-[10px] uppercase">
-                                                        {{ $postType === 'file' ? '📄 File' : ($postType === 'video' ? '🎬 Video' : ($postType === 'quiz' ? '🧩 Quiz' : ($postType === 'assignment' ? '📝 Assignment' : '📌 Module Note'))) }}
+                                                        {{ $postType === 'file' ? '📄 Document' : ($postType === 'video' ? '🎬 Video' : ($postType === 'quiz' ? '🧩 Quiz' : ($postType === 'assignment' ? '📝 Assignment' : '📌 Module Note'))) }}
                                                     </span>
                                                     @if($post->title)
                                                         <h6 class="font-black text-sm text-brand-text mt-1">{{ $post->title }}</h6>
@@ -595,10 +651,29 @@
                                                     </div>
                                                 @endif
                                             @elseif($postType === 'quiz' && $post->quiz)
+                                                @php
+                                                    $modQuiz = $post->quiz;
+                                                    $modAttempts = Auth::user()->isStudent()
+                                                        ? \App\Models\QuizAttempt::where('quiz_id', $modQuiz->id)->where('student_id', Auth::id())->count()
+                                                        : 0;
+                                                    $modClosed = Auth::user()->isStudent() && $modQuiz->max_attempts && $modAttempts >= $modQuiz->max_attempts;
+                                                @endphp
                                                 <div class="pt-1 flex justify-end">
-                                                    <a href="{{ route('quiz.show', $post->quiz->id) }}" class="btn-tactile-teal text-xs py-1.5 px-3.5">
-                                                        {{ Auth::user()->isStudent() ? '🚀 Play Quiz Quest' : 'View Quiz →' }}
-                                                    </a>
+                                                    @if(Auth::user()->isStudent())
+                                                        @if($modClosed)
+                                                            <a href="{{ route('quiz.show', $modQuiz->id) }}" class="btn-tactile-ghost text-xs py-1.5 px-3.5">
+                                                                📊 View Attempts
+                                                            </a>
+                                                        @else
+                                                            <a href="{{ route('quiz.show', $modQuiz->id) }}" class="btn-tactile-teal text-xs py-1.5 px-3.5">
+                                                                🚀 Play Quiz Quest
+                                                            </a>
+                                                        @endif
+                                                    @else
+                                                        <a href="{{ route('quiz.show', $modQuiz->id) }}" class="btn-tactile-teal text-xs py-1.5 px-3.5">
+                                                            View Quiz &rarr;
+                                                        </a>
+                                                    @endif
                                                 </div>
                                             @elseif($postType === 'assignment')
                                                 <div class="pt-1 space-y-2">
@@ -607,12 +682,17 @@
                                                             📎 Worksheet: {{ $fileName }}
                                                         </a>
                                                     @endif
-                                                    <div class="flex justify-between items-center">
+                                                    <div class="flex flex-wrap justify-between items-center gap-2">
                                                         <span class="text-xs font-extrabold text-amber-700">
-                                                            @if($post->due_at) Due {{ $post->due_at->format('M d, Y • h:i A') }} @endif
+                                                            ⭐ {{ $post->points ?? 100 }} XP
+                                                            @if($post->due_at) &bull; Due {{ $post->due_at->format('M d, Y • h:i A') }} @endif
                                                         </span>
                                                         @if(Auth::user()->isStudent())
                                                             <a href="{{ route('assignments.index') }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">📤 Turn In</a>
+                                                        @else
+                                                            <a href="{{ route('assignments.show', $post->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                                                ⭐ Grade &amp; View Turn-Ins ({{ $post->submissions->count() }})
+                                                            </a>
                                                         @endif
                                                     </div>
                                                 </div>
@@ -666,7 +746,8 @@
                                             $isAudio = in_array($ext, ['mp3', 'wav', 'm4a', 'aac', 'flac']);
                                             $isPdf   = $ext === 'pdf';
                                         @endphp
-                                        <div class="bg-white border-2 border-[#B8E2F8] rounded-2xl p-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                                        <div class="stream-post-card bg-white border-2 border-[#B8E2F8] rounded-2xl p-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3"
+                                             data-post-type="{{ $isVideo ? 'video' : 'file' }}">
                                             <div>
                                                 <div class="font-black text-sm text-brand-text">{{ $module->title }}</div>
                                                 @if(!empty($module->description))
@@ -697,28 +778,6 @@
                 </div>
             @endif
 
-            <!-- Stream Type Filter Pills (For General Stream) -->
-            <div class="flex flex-wrap items-center gap-2 mb-5">
-                <button type="button" onclick="filterStream('all', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-[#0066D6] text-white font-black text-xs cursor-pointer">
-                    All General Posts
-                </button>
-                <button type="button" onclick="filterStream('text', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
-                    💬 Announcements
-                </button>
-                <button type="button" onclick="filterStream('file', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
-                    📄 Files
-                </button>
-                <button type="button" onclick="filterStream('video', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
-                    🎬 Videos
-                </button>
-                <button type="button" onclick="filterStream('quiz', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
-                    🧩 Quizzes
-                </button>
-                <button type="button" onclick="filterStream('assignment', this)" class="stream-filter-btn px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer">
-                    📝 Assignments
-                </button>
-            </div>
-
             <!-- GENERAL CLASS STREAM FEED -->
             @if($generalAnnouncements->count() > 0 || $generalLegacyModules->count() > 0)
                 <div class="flex flex-col gap-4" id="unifiedStreamFeed">
@@ -726,7 +785,7 @@
                         @php
                             $postType = $post->type ?? 'text';
                             $typeBadge = match($postType) {
-                                'file'       => ['icon' => '📄', 'label' => 'File Material', 'bg' => 'bg-sky-100 text-[#0066D6] border-sky-200'],
+                                'file'       => ['icon' => '📄', 'label' => 'Document Material', 'bg' => 'bg-sky-100 text-[#0066D6] border-sky-200'],
                                 'video'      => ['icon' => '🎬', 'label' => 'Video Lesson', 'bg' => 'bg-cyan-100 text-[#0E7490] border-cyan-200'],
                                 'quiz'       => ['icon' => '🧩', 'label' => 'Quiz Quest', 'bg' => 'bg-lime-100 text-[#3E8708] border-lime-300'],
                                 'assignment' => ['icon' => '📝', 'label' => 'Assignment', 'bg' => 'bg-amber-100 text-[#C2410C] border-amber-300'],
@@ -881,18 +940,28 @@
                                         ? \App\Models\QuizAttempt::where('quiz_id', $linkedQuiz->id)->where('student_id', Auth::id())->count()
                                         : 0;
                                     $qClosed = Auth::user()->isStudent() && $linkedQuiz->max_attempts && $qAttempts >= $linkedQuiz->max_attempts;
+                                    $isSpecialExam = !empty($linkedQuiz->target_student_ids);
                                 @endphp
                                 <div class="bg-white border-2 border-[#A3E635] rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                                     <div>
-                                        <div class="font-black text-sm text-brand-text">{{ $linkedQuiz->title }}</div>
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="font-black text-sm text-brand-text">{{ $linkedQuiz->title }}</span>
+                                            @if($isSpecialExam)
+                                                <span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-black text-[10px]">
+                                                    🌟 Special Exam
+                                                </span>
+                                            @endif
+                                        </div>
                                         <div class="text-xs font-bold text-slate-500 mt-0.5">
-                                            ❓ {{ $linkedQuiz->questions->count() }} Questions &bull; Max Tries: {{ $linkedQuiz->max_attempts ?? 'Unlimited' }}
+                                            ❓ {{ $linkedQuiz->questions->count() }} Questions &bull; Tries: {{ $qAttempts }}/{{ $linkedQuiz->max_attempts ?? '∞' }}
                                         </div>
                                     </div>
                                     <div>
                                         @if(Auth::user()->isStudent())
                                             @if($qClosed)
-                                                <span class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-500 font-black text-xs">🔒 Completed</span>
+                                                <a href="{{ route('quiz.show', $linkedQuiz->id) }}" class="btn-tactile-ghost text-xs py-2 px-4">
+                                                    📊 View Attempts
+                                                </a>
                                             @else
                                                 <a href="{{ route('quiz.show', $linkedQuiz->id) }}" class="btn-tactile-teal text-xs py-2 px-4">
                                                     🚀 Play Quiz Quest
@@ -935,7 +1004,7 @@
                                             @endif
                                         </div>
                                         <span class="px-2.5 py-0.5 rounded-full bg-[#EBF5FF] border border-[#93C5FD] text-[#0066D6] font-black text-xs">
-                                            ⭐ {{ $post->points ?? 100 }} pts
+                                            ⭐ {{ $post->points ?? 100 }} XP
                                         </span>
                                     </div>
 
@@ -953,7 +1022,7 @@
                                                 <span class="px-3 py-1 rounded-full bg-lime-100 border border-lime-300 text-lime-800 font-black text-xs">
                                                     ✅ Turned In ({{ $mySubmission->submitted_at?->format('M d, h:i A') }})
                                                     @if($mySubmission->score !== null)
-                                                        &bull; Score: {{ $mySubmission->score }}/{{ $post->points ?? 100 }}
+                                                        &bull; Earned: +{{ $mySubmission->score }}/{{ $post->points ?? 100 }} XP
                                                     @endif
                                                 </span>
                                             @else
@@ -966,10 +1035,17 @@
                                         </div>
                                     @else
                                         <div class="pt-2 border-t-2 border-dashed border-amber-200">
-                                            <button type="button" onclick="document.getElementById('subs-drawer-{{ $post->id }}').classList.toggle('hidden')"
-                                                    class="text-xs font-black text-[#0066D6] hover:underline cursor-pointer">
-                                                📥 Student Turn-Ins ({{ $post->submissions->count() }} / {{ $classroom->students->count() }}) &darr;
-                                            </button>
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <button type="button" onclick="document.getElementById('subs-drawer-{{ $post->id }}').classList.toggle('hidden')"
+                                                        class="text-xs font-black text-[#0066D6] hover:underline cursor-pointer">
+                                                    📥 Quick Student Turn-Ins ({{ $post->submissions->count() }} / {{ $classroom->students->count() }}) &darr;
+                                                </button>
+
+                                                <a href="{{ route('assignments.show', $post->id) }}"
+                                                   class="px-3 py-1.5 rounded-xl bg-[#EBF5FF] hover:bg-sky-100 border border-[#93C5FD] text-[#0066D6] font-black text-xs">
+                                                    ⭐ Full Grading &amp; XP Page &rarr;
+                                                </a>
+                                            </div>
 
                                             <div id="subs-drawer-{{ $post->id }}" class="hidden mt-3 space-y-2.5">
                                                 @forelse($post->submissions as $sub)
@@ -988,11 +1064,11 @@
                                                         @endif
                                                         <form action="{{ route('assignments.grade', $sub->id) }}" method="POST" class="flex flex-wrap items-center gap-2 pt-1">
                                                             @csrf
-                                                            <input type="number" name="score" value="{{ $sub->score }}" min="0" max="{{ $post->points ?? 100 }}" placeholder="Score"
+                                                            <input type="number" name="score" value="{{ $sub->score }}" min="0" max="{{ $post->points ?? 100 }}" step="1" placeholder="XP"
                                                                    class="w-20 px-2 py-1 rounded-lg border border-sky-300 font-black text-xs" required>
                                                             <input type="text" name="teacher_feedback" value="{{ $sub->teacher_feedback }}" placeholder="Optional feedback..."
                                                                    class="flex-1 min-w-[140px] px-2.5 py-1 rounded-lg border border-sky-300 font-bold text-xs">
-                                                            <button type="submit" class="px-3 py-1 rounded-lg bg-[#68CC18] text-white font-black text-xs cursor-pointer">Save Grade</button>
+                                                            <button type="submit" class="px-3 py-1 rounded-lg bg-[#68CC18] text-white font-black text-xs cursor-pointer">Award XP</button>
                                                         </form>
                                                     </div>
                                                 @empty
@@ -1006,7 +1082,7 @@
                         </div>
                     @endforeach
 
-                    <!-- Legacy Modules (not assigned to a module section) -->
+                    <!-- Legacy Modules -->
                     @foreach($generalLegacyModules as $module)
                         @php
                             $ext = strtolower($module->file_type ?? pathinfo($module->file_name, PATHINFO_EXTENSION));
@@ -1087,11 +1163,19 @@
                             $userAttempts = \App\Models\QuizAttempt::where('quiz_id', $quiz->id)->where('student_id', Auth::id())->count();
                             $latestAttempt = \App\Models\QuizAttempt::where('quiz_id', $quiz->id)->where('student_id', Auth::id())->latest()->first();
                             $isClosed = $quiz->max_attempts && $userAttempts >= $quiz->max_attempts;
+                            $isSpecialExam = !empty($quiz->target_student_ids);
                         @endphp
                         <div class="bg-brand-bg border-3 border-brand-border rounded-2xl p-4 flex flex-col gap-3 hover:border-sky-300 transition-colors">
                             <div>
                                 <div class="flex justify-between items-start gap-2">
-                                    <h5 class="font-black text-sm text-brand-text leading-snug">{{ $quiz->title }}</h5>
+                                    <div>
+                                        <h5 class="font-black text-sm text-brand-text leading-snug">{{ $quiz->title }}</h5>
+                                        @if($isSpecialExam)
+                                            <span class="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-black text-[10px]">
+                                                🌟 Special Exam
+                                            </span>
+                                        @endif
+                                    </div>
                                     @if(Auth::user()->isStudent() && $latestAttempt)
                                         <span class="px-2 py-0.5 rounded-full bg-lime-100 border border-lime-300 text-lime-800 font-black text-[10px] shrink-0">
                                             ✓ {{ $latestAttempt->score }}/{{ $latestAttempt->total_questions }}
@@ -1107,11 +1191,9 @@
                                     <a href="{{ route('quiz.show', $quiz->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3">View &rarr;</a>
                                 @else
                                     @if($isClosed)
-                                        @if($latestAttempt)
-                                            <a href="{{ route('quiz.review', $latestAttempt->id) }}" class="btn-tactile-ghost text-xs py-1.5 px-3">📊 Review</a>
-                                        @else
-                                            <button disabled class="bg-gray-200 text-gray-400 font-extrabold text-xs px-3 py-1.5 rounded-xl cursor-not-allowed">🔒 Closed</button>
-                                        @endif
+                                        <a href="{{ route('quiz.show', $quiz->id) }}" class="btn-tactile-ghost text-xs py-1.5 px-3.5">
+                                            📊 View Attempts
+                                        </a>
                                     @else
                                         @if($latestAttempt)
                                             <a href="{{ route('quiz.review', $latestAttempt->id) }}" class="btn-tactile-ghost text-xs py-1.5 px-3">📊 Review</a>
@@ -1128,7 +1210,7 @@
             @endif
         </div>
 
-        <!-- STUDENTS CARD: TOP 3 PERFORMERS + IN-DEPTH PERFORMANCE BUTTON (TEACHER) / ROSTER (STUDENT) -->
+        <!-- STUDENTS CARD -->
         <div class="card-tactile">
             <div class="flex justify-between items-center gap-2 mb-4 pb-3 border-b-4 border-dashed border-brand-border">
                 <div class="flex items-center gap-2">
@@ -1142,7 +1224,7 @@
                     <button type="button"
                             onclick="openStudentPerformanceModal()"
                             class="btn-tactile-primary text-xs py-1.5 px-3 cursor-pointer shrink-0"
-                            title="View full student quiz performance breakdown">
+                            title="View full student quiz and assignment XP performance breakdown">
                         📊 Performance
                     </button>
                 @endif
@@ -1153,7 +1235,7 @@
                     <div class="text-[11px] font-black uppercase tracking-wider text-slate-400 mb-2.5 flex items-center justify-between">
                         <span>🏆 Top 3 Performing Students</span>
                         @if($classOverallAvg !== null)
-                            <span class="text-[#0066D6]">Class Avg: {{ $classOverallAvg }}%</span>
+                            <span class="text-[#0066D6]">Quiz Avg: {{ $classOverallAvg }}%</span>
                         @endif
                     </div>
 
@@ -1207,7 +1289,7 @@
                     <button type="button"
                             onclick="openStudentPerformanceModal()"
                             class="mt-3 w-full py-2.5 px-3 rounded-2xl bg-[#F2FAFF] hover:bg-[#E0F2FE] border-2 border-[#B8E2F8] text-[#0066D6] font-black text-xs transition-colors cursor-pointer">
-                        View All {{ $classroom->students->count() }} Students &amp; Per-Quiz Scores &rarr;
+                        View All {{ $classroom->students->count() }} Students, Quizzes &amp; Assignment XP &rarr;
                     </button>
                 @else
                     <div class="flex flex-col gap-2.5 max-h-80 overflow-y-auto pr-1">
@@ -1243,43 +1325,62 @@
 @if($isTeacherOrAdmin)
     <!-- 📊 IN-DEPTH STUDENT PERFORMANCE MODAL -->
     <div id="student-performance-modal" class="fixed inset-0 bg-black/65 backdrop-blur-xs z-50 hidden items-center justify-center p-3 sm:p-5">
-        <div class="card-tactile max-w-5xl w-full max-h-[90vh] flex flex-col bg-white border-4 border-[#0066D6] shadow-2xl p-4 sm:p-6 relative">
-            <div class="flex items-start justify-between gap-3 pb-3 mb-4 border-b-4 border-dashed border-brand-border shrink-0">
+        <div class="card-tactile max-w-6xl w-full max-h-[90vh] flex flex-col bg-white border-4 border-[#0066D6] shadow-2xl p-4 sm:p-6 relative">
+            <div class="flex flex-wrap items-start justify-between gap-3 pb-3 mb-4 border-b-4 border-dashed border-brand-border shrink-0">
                 <div>
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#E0F7FC] text-[#0066D6] border border-[#B3E5FC] font-black text-[10px] uppercase tracking-wider mb-1">
                         Class Analytics
                     </span>
                     <h3 class="font-display font-bold text-lg sm:text-xl text-brand-text">
-                        📊 Student Quiz Performance &mdash; {{ $classroom->name }}
+                        📊 Student Quiz &amp; Assignment Performance &mdash; {{ $classroom->name }}
                     </h3>
                     <p class="text-xs font-bold text-slate-500 mt-0.5">
-                        Average score percentage per quiz across all {{ $classroom->students->count() }} enrolled students.
+                        Quiz score percentages, assignment turn-ins, and awarded XP across all {{ $classroom->students->count() }} enrolled students.
                     </p>
                 </div>
-                <button type="button" onclick="closeStudentPerformanceModal()"
-                        class="w-9 h-9 rounded-full bg-brand-coral text-white font-black flex items-center justify-center hover:scale-105 transition-transform shrink-0 cursor-pointer">
-                    ✕
-                </button>
+
+                <div class="flex items-center gap-2 shrink-0">
+                    @if(($assignmentMetrics['total_assignments'] ?? 0) > 0)
+                        <a href="{{ route('assignments.index', ['class_id' => $classroom->id]) }}"
+                           class="px-3.5 py-2 rounded-xl bg-[#FFF7ED] hover:bg-orange-100 border-2 border-[#FDBA74] text-[#C2410C] font-black text-xs">
+                            📝 Grade Assignments ({{ $assignmentMetrics['total_assignments'] }})
+                        </a>
+                    @endif
+                    <button type="button" onclick="closeStudentPerformanceModal()"
+                            class="w-9 h-9 rounded-full bg-brand-coral text-white font-black flex items-center justify-center hover:scale-105 transition-transform shrink-0 cursor-pointer">
+                        ✕
+                    </button>
+                </div>
             </div>
 
-            <div class="grid grid-cols-3 gap-3 mb-4 shrink-0">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 shrink-0">
                 <div class="p-3 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8]">
                     <div class="text-[10px] font-black uppercase text-slate-500">Class Quiz Average</div>
                     <div class="text-lg sm:text-2xl font-black text-[#0066D6] mt-0.5">
                         {{ $classOverallAvg !== null ? $classOverallAvg . '%' : '—' }}
                     </div>
+                    <div class="text-[10px] font-bold text-slate-400">{{ $classQuizzes->count() }} Class Quizzes</div>
                 </div>
-                <div class="p-3 rounded-2xl bg-[#F0FDF4] border-2 border-[#BBF7D0]">
-                    <div class="text-[10px] font-black uppercase text-slate-500">Class Quizzes</div>
-                    <div class="text-lg sm:text-2xl font-black text-[#15803D] mt-0.5">
-                        {{ $classQuizzes->count() }}
+                <div class="p-3 rounded-2xl bg-[#FFF7ED] border-2 border-[#FDBA74]">
+                    <div class="text-[10px] font-black uppercase text-[#C2410C]">Assignment Avg Score</div>
+                    <div class="text-lg sm:text-2xl font-black text-[#C2410C] mt-0.5">
+                        {{ ($assignmentMetrics['total_assignments'] ?? 0) > 0 && ($assignmentMetrics['average_score'] ?? 0) > 0 ? $assignmentMetrics['average_score'] . '%' : '—' }}
                     </div>
+                    <div class="text-[10px] font-bold text-slate-500">{{ $assignmentMetrics['completion_rate'] ?? 0 }}% Turn-In Rate</div>
+                </div>
+                <div class="p-3 rounded-2xl bg-[#F0FDF4] border-2 border-[#86EFAC]">
+                    <div class="text-[10px] font-black uppercase text-[#15803D]">Assignment XP Awarded</div>
+                    <div class="text-lg sm:text-2xl font-black text-[#15803D] mt-0.5">
+                        ⭐ {{ number_format($assignmentMetrics['total_xp'] ?? 0) }} XP
+                    </div>
+                    <div class="text-[10px] font-bold text-slate-500">{{ $assignmentMetrics['total_assignments'] ?? 0 }} Assignments Posted</div>
                 </div>
                 <div class="p-3 rounded-2xl bg-[#FFFBEB] border-2 border-[#FDE68A]">
-                    <div class="text-[10px] font-black uppercase text-slate-500">Enrolled Students</div>
+                    <div class="text-[10px] font-black uppercase text-[#B45309]">Enrolled Students</div>
                     <div class="text-lg sm:text-2xl font-black text-[#B45309] mt-0.5">
                         {{ $classroom->students->count() }}
                     </div>
+                    <div class="text-[10px] font-bold text-slate-500">Active Roster</div>
                 </div>
             </div>
 
@@ -1293,8 +1394,9 @@
                 <select id="perfSortSelect"
                         onchange="filterAndSortPerformanceTable()"
                         class="px-3.5 py-2 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs sm:text-sm text-brand-text focus:outline-none focus:border-[#0066D6]">
-                    <option value="highest">Sort: Highest Overall Avg %</option>
-                    <option value="lowest">Sort: Lowest Overall Avg %</option>
+                    <option value="highest">Sort: Highest Quiz Avg %</option>
+                    <option value="lowest">Sort: Lowest Quiz Avg %</option>
+                    <option value="assign_xp">Sort: Highest Assignment XP</option>
                     <option value="quizzes">Sort: Most Quizzes Taken</option>
                     <option value="name">Sort: Student Name (A–Z)</option>
                 </select>
@@ -1307,8 +1409,10 @@
                             <tr>
                                 <th class="py-3 px-3.5 whitespace-nowrap">Rank</th>
                                 <th class="py-3 px-3.5 whitespace-nowrap">Student</th>
-                                <th class="py-3 px-3.5 whitespace-nowrap">Overall Avg</th>
-                                <th class="py-3 px-3.5 whitespace-nowrap">Completed</th>
+                                <th class="py-3 px-3.5 whitespace-nowrap">Quiz Avg</th>
+                                <th class="py-3 px-3.5 whitespace-nowrap">Quizzes</th>
+                                <th class="py-3 px-3.5 whitespace-nowrap">Assignments</th>
+                                <th class="py-3 px-3.5 whitespace-nowrap">Assignment XP</th>
                                 @foreach($classQuizzes as $quiz)
                                     <th class="py-3 px-3.5 min-w-[140px]" title="{{ $quiz->title }}">
                                         <div class="truncate max-w-[160px] text-[#0D2B4E]">{{ $quiz->title }}</div>
@@ -1340,6 +1444,7 @@
                                     data-student-name="{{ mb_strtolower($fullName) }}"
                                     data-avg="{{ $avgScore !== null ? $avgScore : -1 }}"
                                     data-quizzes="{{ $perf['quizzes_taken'] }}"
+                                    data-assign-xp="{{ $perf['assign_xp'] }}"
                                     data-default-rank="{{ $idx }}">
                                     <td class="py-3 px-3.5 whitespace-nowrap font-black text-xs">
                                         {{ $rankBadge }}
@@ -1352,7 +1457,7 @@
                                             <div>
                                                 <div class="font-black text-xs sm:text-sm text-brand-text">{{ $fullName }}</div>
                                                 <div class="text-[10px] font-extrabold text-slate-400">
-                                                    Level {{ $student->level ?? 1 }} &bull; {{ number_format($student->total_xp ?? 0) }} XP
+                                                    Level {{ $student->level ?? 1 }} &bull; {{ number_format($student->total_xp ?? 0) }} Total XP
                                                 </div>
                                             </div>
                                         </div>
@@ -1376,6 +1481,25 @@
                                     </td>
                                     <td class="py-3 px-3.5 whitespace-nowrap text-xs font-extrabold text-slate-600">
                                         {{ $perf['quizzes_taken'] }} / {{ $classQuizzes->count() }}
+                                    </td>
+                                    <td class="py-3 px-3.5 whitespace-nowrap text-xs font-extrabold text-slate-600">
+                                        {{ $perf['assign_submitted'] }} / {{ $perf['assign_total'] }}
+                                    </td>
+                                    <td class="py-3 px-3.5 whitespace-nowrap">
+                                        @if($perf['assign_possible_xp'] > 0)
+                                            <span class="inline-block px-2.5 py-0.5 rounded-lg bg-[#FFF7ED] border border-[#FDBA74] text-[#C2410C] text-xs font-black">
+                                                ⭐ {{ number_format($perf['assign_xp']) }} / {{ number_format($perf['assign_possible_xp']) }} XP
+                                            </span>
+                                            <div class="text-[10px] font-bold text-slate-400 mt-0.5">
+                                                Avg: {{ $perf['assign_avg'] }}%
+                                            </div>
+                                        @elseif($perf['assign_submitted'] > 0)
+                                            <span class="px-2.5 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-extrabold text-amber-700">
+                                                Needs grading
+                                            </span>
+                                        @else
+                                            <span class="text-xs font-bold text-slate-300">&mdash;</span>
+                                        @endif
                                     </td>
                                     @foreach($classQuizzes as $quiz)
                                         @php
@@ -1459,6 +1583,33 @@
 </div>
 
 <script>
+    function handleDocumentFileChange(input) {
+        const currentType = document.getElementById('postTypeInput')?.value || 'file';
+        if (currentType !== 'file' || !input.files || !input.files.length) return;
+
+        const file = input.files[0];
+        const videoExts = ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'];
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const isVideo = (file.type && file.type.startsWith('video/')) || videoExts.includes(ext);
+
+        if (isVideo) {
+            const videoInput = document.getElementById('field-video-file');
+            if (videoInput && typeof DataTransfer !== 'undefined') {
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                videoInput.files = dt.files;
+            }
+            input.value = '';
+            selectPostType('video');
+
+            const notice = document.getElementById('videoAutoSwitchNotice');
+            if (notice) {
+                notice.classList.remove('hidden');
+                setTimeout(() => notice.classList.add('hidden'), 5000);
+            }
+        }
+    }
+
     function openStudentPerformanceModal() {
         const modal = document.getElementById('student-performance-modal');
         if (!modal) return;
@@ -1484,6 +1635,9 @@
         rows.sort((a, b) => {
             if (sortBy === 'name') {
                 return (a.dataset.studentName || '').localeCompare(b.dataset.studentName || '');
+            }
+            if (sortBy === 'assign_xp') {
+                return parseFloat(b.dataset.assignXp || '0') - parseFloat(a.dataset.assignXp || '0');
             }
             if (sortBy === 'quizzes') {
                 return parseFloat(b.dataset.quizzes || '0') - parseFloat(a.dataset.quizzes || '0');
@@ -1590,15 +1744,16 @@
             contentInput.required = true;
             submitBtn.innerHTML = '📣 Post Note / Announcement';
         } else if (type === 'file') {
-            titleLabel.textContent = 'File / Lesson Title *';
+            titleLabel.textContent = 'Document / Lesson Title *';
             titleInput.placeholder = 'e.g. Lesson 1: Fractions Worksheet';
             titleInput.required = true;
             fileWrap.classList.remove('hidden');
-            fileLabel.textContent = 'Choose File (PDF, Doc, Photo, Audio) *';
+            fileLabel.textContent = 'Choose Document (PDF, Word, TXT, PPT, Excel) *';
+            fileInput.setAttribute('accept', '.pdf,.doc,.docx,.txt,.rtf,.odt,.ppt,.pptx,.xls,.xlsx,.csv');
             fileInput.required = true;
             contentLabel.textContent = 'Notes / Description (Optional)';
-            contentInput.placeholder = 'Add helpful instructions for this file...';
-            submitBtn.innerHTML = '📄 Post File Material';
+            contentInput.placeholder = 'Add helpful instructions for this document...';
+            submitBtn.innerHTML = '📄 Post Document Material';
         } else if (type === 'video') {
             titleLabel.textContent = 'Video Lesson Title *';
             titleInput.placeholder = 'e.g. Phonics Song or Multiplication Trick';
@@ -1622,6 +1777,7 @@
             dueInput.required = true;
             fileWrap.classList.remove('hidden');
             fileLabel.textContent = 'Attach Worksheet / Reference File (Optional)';
+            fileInput.removeAttribute('accept');
             contentLabel.textContent = 'Assignment Instructions *';
             contentInput.placeholder = 'Explain what students need to do and turn in...';
             contentInput.required = true;
@@ -1631,7 +1787,7 @@
 
     function filterStream(type, clickedBtn) {
         document.querySelectorAll('.stream-filter-btn').forEach(btn => {
-            btn.className = 'stream-filter-btn px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer';
+            btn.className = 'stream-filter-btn px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-black text-xs hover:bg-sky-50 cursor-pointer';
         });
         clickedBtn.className = 'stream-filter-btn px-3 py-1.5 rounded-full bg-[#0066D6] text-white font-black text-xs cursor-pointer';
 
@@ -1654,19 +1810,22 @@
 
     function copyClassCode() {
         const codeText = document.getElementById('classCodeText')?.innerText.trim();
-        if (codeText) {
-            navigator.clipboard.writeText(codeText).then(() => {
-                if (window.showBrainBalanceToast) {
-                    window.showBrainBalanceToast({
-                        type: 'earned',
-                        name: 'Copied!',
-                        message: 'Class code ' + codeText + ' copied to clipboard! 📋'
-                    }, 2200);
-                } else {
-                    alert('Class code copied to clipboard! 📋');
-                }
-            });
-        }
+        if (!codeText) return;
+
+        navigator.clipboard.writeText(codeText).then(() => {
+            const toast = document.getElementById('clipboard-copy-toast');
+            const label = document.getElementById('clipboard-copy-toast-text');
+            if (toast && label) {
+                label.textContent = 'Class code ' + codeText + ' copied to clipboard!';
+                toast.classList.remove('hidden');
+                toast.classList.add('flex');
+                clearTimeout(window._copyToastTimer);
+                window._copyToastTimer = setTimeout(() => {
+                    toast.classList.add('hidden');
+                    toast.classList.remove('flex');
+                }, 2400);
+            }
+        });
     }
 
     function openMediaModal(type, url, title) {

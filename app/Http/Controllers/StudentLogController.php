@@ -326,7 +326,7 @@ class StudentLogController extends Controller
                 $className = $classroom?->name ?? 'Classroom';
                 $title     = $sub->assignment_title ?: 'Class Assignment';
                 $badge     = $sub->score !== null
-                    ? "Graded: {$sub->score}/" . ($sub->max_points ?? 100)
+                    ? "⭐ Graded: {$sub->score}/" . ($sub->max_points ?? 100) . " XP"
                     : ($sub->file_name ? "📎 {$sub->file_name}" : 'Turned In');
 
                 $entries->push([
@@ -341,7 +341,7 @@ class StudentLogController extends Controller
                     'action'         => 'Submitted Assignment',
                     'description'    => "Submitted assignment \"{$title}\" in {$className}",
                     'detail_badge'   => $badge,
-                    'review_url'     => Route::has('subjects.show') ? route('subjects.show', $classId) : null,
+                    'review_url'     => Route::has('assignments.show') ? route('assignments.show', $sub->announcement_id) : null,
                     'timestamp'      => $sub->submitted_at
                         ? Carbon::parse($sub->submitted_at)
                         : ($sub->created_at ? Carbon::parse($sub->created_at) : null),

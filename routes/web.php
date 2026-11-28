@@ -64,6 +64,8 @@ Route::middleware('auth')->group(function () {
 
     // Student & Teacher Assignments Routes
     Route::get('/assignments', [AssignmentController::class, 'index'])->name('assignments.index');
+    Route::post('/assignments', [AssignmentController::class, 'store'])->name('assignments.store');
+    Route::get('/assignments/{announcement}', [AssignmentController::class, 'show'])->name('assignments.show');
     Route::post('/assignments/{announcement}/submit', [AssignmentController::class, 'submit'])
         ->middleware(TrackStudentClassActivity::class)
         ->name('assignments.submit');

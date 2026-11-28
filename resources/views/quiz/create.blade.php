@@ -611,9 +611,6 @@
                 <h1 id="heroQuizHeading" class="font-display text-2xl sm:text-3xl font-bold text-[#0D2B4E]">
                     {{ $isEditing ? 'Edit Quiz: ' . ($editingQuiz->title ?? 'Untitled Draft') : 'Create New Quiz' }}
                 </h1>
-                <p class="text-xs sm:text-sm font-extrabold text-[#4A688A] mt-1">
-                    Build from scratch with 7 interactive types, generate questions with Groq AI, reuse from your Question Bank, or save as a draft.
-                </p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 <button type="button" onclick="openAiGenerator()" class="btn-ai-cyan">

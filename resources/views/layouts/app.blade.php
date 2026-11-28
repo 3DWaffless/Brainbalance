@@ -134,6 +134,16 @@
                     ->count();
             }
         }
+
+        $ungradedAssignmentsCount = 0;
+        if (Auth::check() && Auth::user()->isTeacher() && \Illuminate\Support\Facades\Schema::hasColumn('announcements', 'type') && \Illuminate\Support\Facades\Schema::hasTable('assignment_submissions')) {
+            $ownedIds = Auth::user()->ownedClasses()->pluck('id');
+            if ($ownedIds->isNotEmpty()) {
+                $ungradedAssignmentsCount = \App\Models\AssignmentSubmission::whereNull('score')
+                    ->whereHas('assignment', fn ($q) => $q->whereIn('class_id', $ownedIds)->where('type', 'assignment'))
+                    ->count();
+            }
+        }
     @endphp
 
     <!-- Mobile Navigation Header -->
@@ -272,6 +282,15 @@
                         <a href="{{ route('subjects.index') }}" class="bb-sidebar-link {{ request()->routeIs('subjects.*') ? 'bb-nav-active-lime' : '' }}">
                             <svg class="w-5 h-5 stroke-current shrink-0" viewBox="0 0 24 24" fill="none" stroke-width="2.5"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
                             Subjects
+                        </a>
+                        <a href="{{ route('assignments.index') }}" class="bb-sidebar-link {{ request()->routeIs('assignments.*') ? 'bb-nav-active-purple' : '' }}">
+                            <svg class="w-5 h-5 stroke-current shrink-0" viewBox="0 0 24 24" fill="none" stroke-width="2.5"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                            <span class="flex-1">Assignments</span>
+                            @if($ungradedAssignmentsCount > 0)
+                                <span class="px-2 py-0.5 rounded-full bg-[#FF8400] text-white text-[11px] font-black shadow-2xs">
+                                    {{ $ungradedAssignmentsCount }}
+                                </span>
+                            @endif
                         </a>
                         <a href="{{ route('quiz.index') }}" class="bb-sidebar-link {{ request()->routeIs('quiz.*') ? 'bb-nav-active-orange' : '' }}">
                             <svg class="w-5 h-5 stroke-current shrink-0" viewBox="0 0 24 24" fill="none" stroke-width="2.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
