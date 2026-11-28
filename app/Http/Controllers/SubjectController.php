@@ -151,13 +151,24 @@ class SubjectController extends Controller
                 if (!$q->isPublished()) {
                     return false;
                 }
-                $targets = is_array($q->target_student_ids ?? null)
-                    ? $q->target_student_ids
-                    : (is_string($q->target_student_ids ?? null) ? json_decode($q->target_student_ids, true) : null);
+                $config = is_array($q->config) ? $q->config : [];
+                $rawTargets = $config['target_student_ids'] ?? null;
 
-                if (!empty($targets)) {
-                    return in_array((int) $user->id, array_map('intval', $targets), true);
+                if (is_string($rawTargets)) {
+                    $rawTargets = json_decode($rawTargets, true);
                 }
+
+                if (is_array($rawTargets) && !empty($rawTargets)) {
+                    $targets = array_values(array_unique(array_filter(
+                        array_map('intval', $rawTargets),
+                        fn ($id) => $id > 0
+                    )));
+
+                    if (!empty($targets)) {
+                        return in_array((int) $user->id, $targets, true);
+                    }
+                }
+
                 return true;
             })->values();
 
@@ -165,14 +176,25 @@ class SubjectController extends Controller
 
             $visibleAnnouncements = $classroom->announcements->filter(function ($ann) use ($user) {
                 if (($ann->type ?? '') === 'quiz' && $ann->quiz) {
-                    $targets = is_array($ann->quiz->target_student_ids ?? null)
-                        ? $ann->quiz->target_student_ids
-                        : (is_string($ann->quiz->target_student_ids ?? null) ? json_decode($ann->quiz->target_student_ids, true) : null);
+                    $config = is_array($ann->quiz->config) ? $ann->quiz->config : [];
+                    $rawTargets = $config['target_student_ids'] ?? null;
 
-                    if (!empty($targets)) {
-                        return in_array((int) $user->id, array_map('intval', $targets), true);
+                    if (is_string($rawTargets)) {
+                        $rawTargets = json_decode($rawTargets, true);
+                    }
+
+                    if (is_array($rawTargets) && !empty($rawTargets)) {
+                        $targets = array_values(array_unique(array_filter(
+                            array_map('intval', $rawTargets),
+                            fn ($id) => $id > 0
+                        )));
+
+                        if (!empty($targets)) {
+                            return in_array((int) $user->id, $targets, true);
+                        }
                     }
                 }
+
                 return true;
             })->values();
 

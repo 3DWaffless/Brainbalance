@@ -55,6 +55,10 @@ class QuizController extends Controller
         $config = is_array($quiz->config) ? $quiz->config : [];
         $targets = $config['target_student_ids'] ?? null;
 
+        if (is_string($targets)) {
+            $targets = json_decode($targets, true);
+        }
+
         if (empty($targets) || !is_array($targets)) {
             return true;
         }
@@ -1492,6 +1496,7 @@ class QuizController extends Controller
 
         abort_unless(
             $user->isStudent()
+            && $user->joinedClasses->contains($quiz->class_id)
             && $quiz->isPublished()
             && $this->isStudentTargetedForQuiz($quiz, (int) $user->id),
             403

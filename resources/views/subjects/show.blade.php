@@ -940,7 +940,10 @@
                                         ? \App\Models\QuizAttempt::where('quiz_id', $linkedQuiz->id)->where('student_id', Auth::id())->count()
                                         : 0;
                                     $qClosed = Auth::user()->isStudent() && $linkedQuiz->max_attempts && $qAttempts >= $linkedQuiz->max_attempts;
-                                    $isSpecialExam = !empty($linkedQuiz->target_student_ids);
+                                    $linkedTargets = is_array($linkedQuiz->config['target_student_ids'] ?? null)
+                                        ? $linkedQuiz->config['target_student_ids']
+                                        : [];
+                                    $isSpecialExam = !empty($linkedTargets);
                                 @endphp
                                 <div class="bg-white border-2 border-[#A3E635] rounded-2xl p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                                     <div>
@@ -1163,7 +1166,10 @@
                             $userAttempts = \App\Models\QuizAttempt::where('quiz_id', $quiz->id)->where('student_id', Auth::id())->count();
                             $latestAttempt = \App\Models\QuizAttempt::where('quiz_id', $quiz->id)->where('student_id', Auth::id())->latest()->first();
                             $isClosed = $quiz->max_attempts && $userAttempts >= $quiz->max_attempts;
-                            $isSpecialExam = !empty($quiz->target_student_ids);
+                            $quizTargets = is_array($quiz->config['target_student_ids'] ?? null)
+                                ? $quiz->config['target_student_ids']
+                                : [];
+                            $isSpecialExam = !empty($quizTargets);
                         @endphp
                         <div class="bg-brand-bg border-3 border-brand-border rounded-2xl p-4 flex flex-col gap-3 hover:border-sky-300 transition-colors">
                             <div>
