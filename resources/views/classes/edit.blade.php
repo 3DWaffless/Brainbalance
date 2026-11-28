@@ -34,12 +34,11 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label for="subject" class="block text-xs font-black uppercase tracking-wide text-[#3E5A7A] mb-1.5">Subject</label>
-                    <select id="subject" name="subject"
+                    @php $currentSubject = strtolower(trim((string) old('subject', $classroom->subject ?? ''))); @endphp
+                    <select id="subject" name="subject" required
                             class="w-full h-12 px-4 rounded-2xl border-[3px] border-[#B8E2F8] bg-[#F2FAFF] focus:bg-white focus:border-[#0066D6] font-extrabold text-[#0D2B4E] outline-none">
-                        @php $currentSubject = strtolower((string) ($classroom->subject ?? '')); @endphp
-                        <option value="math" @selected($currentSubject === 'math')>Mathematics</option>
-                        <option value="english" @selected($currentSubject === 'english')>English</option>
-                        <option value="general" @selected(!in_array($currentSubject, ['math', 'english'], true))>General / Both</option>
+                        <option value="Math" @selected(in_array($currentSubject, ['math', 'mathematics'], true))>Math</option>
+                        <option value="English" @selected($currentSubject === 'english')>English</option>
                     </select>
                 </div>
 

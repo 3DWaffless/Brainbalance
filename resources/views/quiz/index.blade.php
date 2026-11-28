@@ -70,6 +70,15 @@
         transform: translateY(2px);
         box-shadow: 0 2px 0 #004FA8;
     }
+    .btn-hero-create:disabled,
+    .btn-hero-create.is-disabled {
+        background: #CBD5E1;
+        border-color: #94A3B8;
+        color: #64748B;
+        box-shadow: none;
+        cursor: not-allowed;
+        transform: none;
+    }
 
     /* Filter & Search Toolbar */
     .quiz-toolbar {
@@ -382,6 +391,12 @@
 @section('content')
 @php
     $isStudent = Auth::user()->isStudent();
+    $canCreateQuiz = $hasClasses ?? (
+        Auth::user()->role === 'admin'
+            ? \App\Models\Classroom::exists()
+            : Auth::user()->ownedClasses()->exists()
+    );
+
     $quizCollection = $quizzes instanceof \Illuminate\Pagination\AbstractPaginator
         ? $quizzes->getCollection()
         : collect($quizzes);
@@ -421,9 +436,23 @@
                 📜 My Quiz History
             </a>
         @elseif(!$isStudent)
-            <a href="{{ route('quiz.create') }}" class="btn-hero-create">
-                <span>+</span> Create Quiz
-            </a>
+            @if($canCreateQuiz)
+                <a href="{{ route('quiz.create') }}" class="btn-hero-create">
+                    <span>+</span> Create Quiz
+                </a>
+            @else
+                <div class="flex flex-col items-end gap-1">
+                    <button type="button"
+                            disabled
+                            title="Create at least one classroom first before creating a quiz."
+                            class="btn-hero-create is-disabled">
+                        <span>+</span> Create Quiz
+                    </button>
+                    <span class="text-[11px] font-extrabold text-amber-700">
+                        ⚠️ Create a classroom first to unlock quiz creation
+                    </span>
+                </div>
+            @endif
         @endif
     </div>
 </div>
@@ -463,12 +492,28 @@
         <p style="font-size: 13.5px; font-weight: 700; color: #5A7696; margin-bottom: 18px;">
             {{ $isStudent
                 ? 'Join a class or check back once your teacher publishes a new quiz!'
-                : 'Click the button below to build a quiz manually or generate questions with Groq AI.' }}
+                : ($canCreateQuiz
+                    ? 'Click the button below to build a quiz manually or generate questions with Groq AI.'
+                    : 'You need to create at least one classroom before creating a quiz.') }}
         </p>
         @if(!$isStudent)
-            <a href="{{ route('quiz.create') }}" class="btn-hero-create">
-                + Create Your First Quiz
-            </a>
+            @if($canCreateQuiz)
+                <a href="{{ route('quiz.create') }}" class="btn-hero-create">
+                    + Create Your First Quiz
+                </a>
+            @else
+                <div class="inline-flex flex-col items-center gap-2">
+                    <button type="button"
+                            disabled
+                            title="Create at least one classroom first before creating a quiz."
+                            class="btn-hero-create is-disabled">
+                        + Create Your First Quiz
+                    </button>
+                    <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                        Go to My Classes to create a classroom &rarr;
+                    </a>
+                </div>
+            @endif
         @endif
     </div>
 @else

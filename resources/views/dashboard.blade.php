@@ -7,6 +7,11 @@
 <div class="flex flex-col gap-6 sm:gap-8 w-full">
 
     @if(Auth::user()->isTeacher())
+        @php
+            $teacherClasses = $ownedClasses ?? Auth::user()->ownedClasses ?? collect();
+            $hasTeacherClasses = ($activeClassesCount ?? $teacherClasses->count()) > 0;
+        @endphp
+
         <!-- TEACHER WORKSPACE HEADER -->
         <div class="card-tactile flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white w-full">
             <div>
@@ -19,9 +24,18 @@
             </div>
 
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
-                <a href="{{ route('quiz.create') }}" class="btn-tactile-teal text-xs py-2.5 px-4">
-                    Create Quiz
-                </a>
+                @if($hasTeacherClasses)
+                    <a href="{{ route('quiz.create') }}" class="btn-tactile-teal text-xs py-2.5 px-4">
+                        Create Quiz
+                    </a>
+                @else
+                    <button type="button"
+                            disabled
+                            title="Create at least one classroom first before creating a quiz."
+                            class="text-xs py-2.5 px-4 rounded-xl font-black bg-slate-200 text-slate-400 border-2 border-slate-300 cursor-not-allowed select-none">
+                        Create Quiz
+                    </button>
+                @endif
                 <button type="button" onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')" class="btn-tactile-primary text-xs py-2.5 px-4 cursor-pointer">
                     Create Class
                 </button>
@@ -187,12 +201,16 @@
                     <div class="text-center py-10 bg-brand-bg/60 rounded-2xl border-2 border-dashed border-brand-border">
                         <p class="text-xs sm:text-sm font-extrabold text-slate-500 mb-3">
                             @if(Auth::user()->isTeacher())
-                                No classrooms created yet.
+                                No classrooms created yet. Create a classroom first before creating quizzes.
                             @else
                                 You haven't joined any subject worlds yet!
                             @endif
                         </p>
-                        @if(!Auth::user()->isTeacher())
+                        @if(Auth::user()->isTeacher())
+                            <button type="button" onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')" class="btn-tactile-primary text-xs py-2 px-4 cursor-pointer">
+                                + Create Your First Class
+                            </button>
+                        @else
                             <button type="button" onclick="document.getElementById('join-class-modal')?.classList.remove('hidden')" class="btn-tactile-primary text-xs py-2 px-4 cursor-pointer">
                                 🔑 Enter Class Code
                             </button>
@@ -271,7 +289,11 @@
 
                 <div>
                     <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Subject</label>
-                    <input type="text" name="subject" placeholder="e.g. Mathematics" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
+                    <select name="subject" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
+                        <option value="" disabled selected>Select a subject...</option>
+                        <option value="Math">Math</option>
+                        <option value="English">English</option>
+                    </select>
                 </div>
 
                 <div>

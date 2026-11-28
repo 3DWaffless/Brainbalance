@@ -263,10 +263,14 @@ class QuizController extends Controller
     public function index()
     {
         $user = Auth::user();
+        $hasClasses = true;
+
         if ($user->role === 'admin') {
             $quizzes = Quiz::with(['classroom', 'questions'])->withCount('questions')->latest()->get();
+            $hasClasses = Classroom::exists();
         } elseif ($user->isTeacher()) {
             $classIds = $user->ownedClasses()->pluck('id');
+            $hasClasses = $classIds->isNotEmpty();
             $quizzes = Quiz::with(['classroom', 'questions'])->withCount('questions')->whereIn('class_id', $classIds)->latest()->get();
         } else {
             $classIds = $user->joinedClasses()->pluck('classes.id');
@@ -280,7 +284,7 @@ class QuizController extends Controller
                 ->values();
         }
 
-        return view('quiz.index', compact('quizzes'));
+        return view('quiz.index', compact('quizzes', 'hasClasses'));
     }
 
     public function history(Request $request)
@@ -496,6 +500,13 @@ class QuizController extends Controller
         abort_unless($this->canManageQuizzes($user), 403);
 
         $classes = $user->role === 'admin' ? Classroom::all() : $user->ownedClasses;
+
+        if ($user->isTeacher() && $classes->isEmpty()) {
+            return redirect()
+                ->route('quiz.index')
+                ->with('error', 'You need to create at least one classroom before creating a quiz.');
+        }
+
         $selectedClass = null;
         $preselectedModule = null;
 
@@ -532,6 +543,20 @@ class QuizController extends Controller
         $user = Auth::user();
         abort_unless($this->canManageQuizzes($user), 403);
 
+        $classes = $user->role === 'admin' ? Classroom::all() : $user->ownedClasses;
+        if ($user->isTeacher() && $classes->isEmpty()) {
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You need to create at least one classroom before generating a quiz.',
+                ], 403);
+            }
+
+            return redirect()
+                ->route('quiz.index')
+                ->with('error', 'You need to create at least one classroom before generating a quiz.');
+        }
+
         $request->validate([
             'class_id'       => 'required|exists:classes,id',
             'topic_id'       => 'nullable|integer',
@@ -543,12 +568,11 @@ class QuizController extends Controller
             'type_counts'    => 'nullable|array',
             'max_attempts'   => 'nullable|integer|min:1',
             'module_id'      => 'nullable|exists:modules,id',
-            'module_pdf'     => 'required_without:module_id|nullable|file|mimes:pdf,txt,md,docx,pptx,jpg,jpeg,png,webp,mp3,wav,m4a,ogg,flac,mp4,webm|max:102400',
+            'module_pdf'     => 'required_without:module_id|nullable|file|max:102400',
             'published_at'   => 'nullable|date',
             'deadline_at'    => 'nullable|date',
         ]);
 
-        $classes = $user->role === 'admin' ? Classroom::all() : $user->ownedClasses;
         $selectedClass = $classes->firstWhere('id', $request->class_id) ?? $classes->first();
         $preselectedModule = null;
         $tempModuleFile = null;
@@ -675,7 +699,7 @@ class QuizController extends Controller
         abort_unless($this->canManageQuizzes(Auth::user()), 403);
 
         $request->validate([
-            'pdf_file'      => 'required|file|mimes:pdf|max:10240',
+            'pdf_file'      => 'required|file|max:102400',
             'subject'       => 'required|string',
             'grade_level'   => 'required|string',
             'item_count'    => 'required|integer|min:1|max:50',
@@ -686,8 +710,9 @@ class QuizController extends Controller
             $file = $request->file('pdf_file');
             $tempPath = $file->getRealPath();
 
-            $questions = $this->groqService->generateQuizFromPdf(
+            $questions = $this->groqService->generateQuizFromFile(
                 $tempPath,
+                $file->getClientOriginalName(),
                 $request->subject,
                 $request->grade_level,
                 (int) $request->item_count,
@@ -699,7 +724,7 @@ class QuizController extends Controller
                 'questions' => $questions
             ]);
         } catch (Exception $e) {
-            Log::error('Quiz PDF Generation Error: ' . $e->getMessage());
+            Log::error('Quiz File Generation Error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
                 'error'   => $e->getMessage()
@@ -862,13 +887,26 @@ class QuizController extends Controller
         $user = Auth::user();
         abort_unless($this->canManageQuizzes($user), 403);
 
+        $isAutoSave = $request->boolean('auto_save') || $request->expectsJson() || $request->ajax();
+
+        if ($user->isTeacher() && $user->ownedClasses()->count() === 0) {
+            if ($isAutoSave) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You need to create at least one classroom before creating a quiz.',
+                ], 403);
+            }
+
+            return redirect()
+                ->route('quiz.index')
+                ->with('error', 'You need to create at least one classroom before creating a quiz.');
+        }
+
         // If this session already created/owns a quiz (via quiz_id or draft_token), update it in place instead of creating a duplicate
         $existingQuiz = $this->findExistingDraftForUser($user, $request);
         if ($existingQuiz) {
             return $this->update($request, $existingQuiz);
         }
-
-        $isAutoSave = $request->boolean('auto_save') || $request->expectsJson() || $request->ajax();
 
         if ($isAutoSave) {
             $request->validate([
@@ -924,6 +962,10 @@ class QuizController extends Controller
                 'questions.*.time_value' => 'nullable|integer|min:1',
                 'questions.*.time_unit'  => 'nullable|string|in:seconds,minutes,hours',
             ]);
+        }
+
+        if ($user->role !== 'admin') {
+            abort_unless($user->ownedClasses()->where('id', $request->class_id)->exists(), 403);
         }
 
         $hasQuizId = $this->hasQuestionsQuizIdColumn();

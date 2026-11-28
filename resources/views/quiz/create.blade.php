@@ -821,15 +821,14 @@
                             📄
                         </div>
                         <div class="text-xs font-black text-[#0066D6] mb-1" id="aiComputerFileLabel">
-                            Click to choose a lesson file from your computer
+                            Click to choose any lesson file or picture from your computer
                         </div>
                         <input type="file"
                                id="aiModuleFileInput"
                                onchange="onAiComputerFileSelected(this)"
-                               accept=".pdf,.txt,.md,.docx,.pptx,.jpg,.jpeg,.png,.webp,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm"
                                class="hidden">
                         <div class="text-[11px] font-bold text-[#4A688A]">
-                            Supports PDF, Word (.docx), PowerPoint (.pptx), Images, Audio, and Video (up to 25MB)
+                            Supports any file: Photos/Images, PDF, Word, PowerPoint, Excel, Text, Audio, and Video
                         </div>
                     </label>
                 </div>
@@ -1903,7 +1902,7 @@
         if (input.files && input.files[0]) {
             label.textContent = `✅ Selected: ${input.files[0].name}`;
         } else {
-            label.textContent = 'Click to choose a lesson file from your computer';
+            label.textContent = 'Click to choose any lesson file or picture from your computer';
         }
     }
 
@@ -2007,7 +2006,7 @@
 
         const fileInput = document.getElementById('aiModuleFileInput');
         if (aiSourceMode === 'computer' && (!fileInput.files || !fileInput.files[0])) {
-            errBox.textContent = '⚠️ Please select a lesson file from your computer first.';
+            errBox.textContent = '⚠️ Please select a lesson file or picture from your computer first.';
             errBox.style.display = 'block';
             return;
         }

@@ -80,8 +80,8 @@ class ClassroomController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255',
-            'subject' => 'nullable|string|max:255',
+            'name'    => 'required|string|max:255',
+            'subject' => 'required|string|in:Math,English,math,english',
             'section' => 'nullable|string|max:255',
         ]);
 
@@ -96,9 +96,9 @@ class ClassroomController extends Controller
 
         $attributes = [
             'teacher_id' => Auth::id(),
-            'name' => trim($request->name),
-            'subject' => filled($request->subject) ? trim($request->subject) : null,
-            'section' => filled($request->section) ? trim($request->section) : null,
+            'name'       => trim($request->name),
+            'subject'    => ucfirst(strtolower(trim($request->subject))),
+            'section'    => filled($request->section) ? trim($request->section) : null,
         ];
 
         if (Schema::hasColumn('classes', 'class_code')) {
@@ -199,7 +199,7 @@ class ClassroomController extends Controller
 
         $validated = $request->validate([
             'name'        => 'required|string|max:150',
-            'subject'     => 'nullable|string|max:100',
+            'subject'     => 'required|string|in:Math,English,math,english',
             'grade_level' => 'nullable|string|max:50',
             'section'     => 'nullable|string|max:100',
             'description' => 'nullable|string|max:1000',
@@ -207,8 +207,8 @@ class ClassroomController extends Controller
 
         $classroom->name = trim($validated['name']);
 
-        if (Schema::hasColumn('classes', 'subject') && filled($validated['subject'] ?? null)) {
-            $classroom->subject = trim($validated['subject']);
+        if (Schema::hasColumn('classes', 'subject')) {
+            $classroom->subject = ucfirst(strtolower(trim($validated['subject'])));
         }
         if (Schema::hasColumn('classes', 'grade_level')) {
             $classroom->grade_level = filled($validated['grade_level'] ?? null) ? trim($validated['grade_level']) : null;
