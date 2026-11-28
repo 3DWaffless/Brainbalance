@@ -36,7 +36,7 @@
                         Create Quiz
                     </button>
                 @endif
-                <button type="button" onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')" class="btn-tactile-primary text-xs py-2.5 px-4 cursor-pointer">
+                <button type="button" onclick="openCreateClassModal()" class="btn-tactile-primary text-xs py-2.5 px-4 cursor-pointer">
                     Create Class
                 </button>
             </div>
@@ -182,7 +182,7 @@
                                         {{ $class->name }}
                                     </h4>
                                     <p class="text-xs font-bold text-slate-500 mt-1">
-                                        {{ ucfirst($class->subject ?? 'General') }} &bull; Sec. {{ $class->section ?? 'A' }}
+                                        {{ ucfirst($class->subject ?? 'General') }}@if($class->section) &bull; Sec. {{ $class->section }}@endif
                                     </p>
                                 </div>
 
@@ -207,7 +207,7 @@
                             @endif
                         </p>
                         @if(Auth::user()->isTeacher())
-                            <button type="button" onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')" class="btn-tactile-primary text-xs py-2 px-4 cursor-pointer">
+                            <button type="button" onclick="openCreateClassModal()" class="btn-tactile-primary text-xs py-2 px-4 cursor-pointer">
                                 + Create Your First Class
                             </button>
                         @else
@@ -273,32 +273,56 @@
 
 @if(Auth::user()->isTeacher())
     <!-- ➕ CREATE CLASS MODAL -->
-    <div id="create-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-3 sm:p-4">
+    <div id="create-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 {{ $errors->hasAny(['name', 'subject', 'class_code']) ? '' : 'hidden' }} flex items-center justify-center p-3 sm:p-4">
         <div class="card-tactile max-w-md w-full bg-white border-4 border-brand-coral shadow-2xl p-5 sm:p-6 relative max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center mb-4 pb-3 border-b-4 border-dashed border-brand-border">
                 <h3 class="font-black text-base sm:text-lg text-brand-text">🏫 Create New Classroom</h3>
                 <button type="button" onclick="document.getElementById('create-class-modal')?.classList.add('hidden')" class="w-8 h-8 rounded-full bg-brand-coral text-white font-black flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer">✕</button>
             </div>
 
+            @if($errors->hasAny(['name', 'subject', 'class_code']))
+                <div class="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-900 text-xs font-extrabold">
+                    @foreach($errors->all() as $error)
+                        <div>{{ $error }}</div>
+                    @endforeach
+                </div>
+            @endif
+
             <form action="{{ route('classes.store') }}" method="POST" class="flex flex-col gap-3.5">
                 @csrf
                 <div>
                     <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Classroom Name</label>
-                    <input type="text" name="name" placeholder="e.g. Grade 1 - Diamond" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
+                    <input type="text" name="name" value="{{ old('name') }}" placeholder="e.g. Grade 1 - Diamond" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
                 </div>
 
                 <div>
                     <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Subject</label>
                     <select name="subject" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
-                        <option value="" disabled selected>Select a subject...</option>
-                        <option value="Math">Math</option>
-                        <option value="English">English</option>
+                        <option value="" disabled @selected(!old('subject'))>Select a subject...</option>
+                        <option value="Math" @selected(old('subject') === 'Math')>Math</option>
+                        <option value="English" @selected(old('subject') === 'English')>English</option>
                     </select>
                 </div>
 
                 <div>
-                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Section (Optional)</label>
-                    <input type="text" name="section" placeholder="e.g. Section A" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral">
+                    <label for="create-class-code-input" class="block text-[11px] font-black text-gray-500 uppercase mb-1">Class Code</label>
+                    <div class="flex items-stretch gap-2">
+                        <input id="create-class-code-input"
+                               type="text"
+                               name="class_code"
+                               value="{{ old('class_code') }}"
+                               maxlength="12"
+                               oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')"
+                               placeholder="e.g. ABC123"
+                               class="flex-1 min-w-0 px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-black text-xs sm:text-sm tracking-widest uppercase focus:outline-none focus:border-brand-coral"
+                               required>
+                        <button type="button"
+                                onclick="randomizeClassCode()"
+                                class="px-3.5 py-2.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-brand-coral border-3 border-sky-300 font-black text-xs whitespace-nowrap transition-colors cursor-pointer shrink-0">
+                            🎲 Randomize
+                        </button>
+                    </div>
+                    <p class="text-[11px] font-bold text-slate-400 mt-1">Students use this code to join your classroom.</p>
                 </div>
 
                 <div class="pt-2 flex justify-end gap-2">
@@ -308,6 +332,33 @@
             </form>
         </div>
     </div>
+
+    <script>
+        function generateRandomCodeString(length = 6) {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < length; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function randomizeClassCode() {
+            const input = document.getElementById('create-class-code-input');
+            if (input) {
+                input.value = generateRandomCodeString(6);
+            }
+        }
+
+        function openCreateClassModal() {
+            const modal = document.getElementById('create-class-modal');
+            const input = document.getElementById('create-class-code-input');
+            if (input && !input.value.trim()) {
+                input.value = generateRandomCodeString(6);
+            }
+            modal?.classList.remove('hidden');
+        }
+    </script>
 @else
     <!-- 🔑 JOIN CLASS MODAL -->
     <div id="join-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-3 sm:p-4">

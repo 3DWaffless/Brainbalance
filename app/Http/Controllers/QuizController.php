@@ -47,6 +47,79 @@ class QuizController extends Controller
         return $user && ($user->isTeacher() || $user->role === 'admin');
     }
 
+    /**
+     * Check whether a student is allowed to see/take a quiz (supports Special Exam targeting).
+     */
+    protected function isStudentTargetedForQuiz(Quiz $quiz, int $studentId): bool
+    {
+        $config = is_array($quiz->config) ? $quiz->config : [];
+        $targets = $config['target_student_ids'] ?? null;
+
+        if (empty($targets) || !is_array($targets)) {
+            return true;
+        }
+
+        $normalizedTargets = array_values(array_unique(array_filter(array_map('intval', $targets), fn ($id) => $id > 0)));
+        if (empty($normalizedTargets)) {
+            return true;
+        }
+
+        return in_array($studentId, $normalizedTargets, true);
+    }
+
+    /**
+     * Sanitize target_student_ids against students actually enrolled in the target classroom.
+     */
+    protected function sanitizeTargetStudentIds(Request $request, ?int $classId): array
+    {
+        $rawTargets = $request->input('target_student_ids', []);
+        if (!is_array($rawTargets) || empty($rawTargets)) {
+            return [];
+        }
+
+        $requestedIds = array_values(array_unique(array_filter(array_map('intval', $rawTargets), fn ($id) => $id > 0)));
+        if (empty($requestedIds) || !$classId) {
+            return [];
+        }
+
+        $classroom = Classroom::with('students:id')->find($classId);
+        if (!$classroom) {
+            return [];
+        }
+
+        $enrolledIds = $classroom->students->pluck('id')->map(fn ($id) => (int) $id)->all();
+        return array_values(array_intersect($requestedIds, $enrolledIds));
+    }
+
+    /**
+     * Build a map of class_id => enrolled students list for the Special Exam selector in quiz/create.
+     */
+    protected function buildClassStudentsMap($classes): array
+    {
+        $classes->loadMissing('students');
+
+        $map = [];
+        foreach ($classes as $cls) {
+            $map[$cls->id] = $cls->students
+                ->map(function ($s) {
+                    $fullName = trim(($s->first_name ?? '') . ' ' . ($s->last_name ?? ''));
+                    if ($fullName === '') {
+                        $fullName = $s->name ?? $s->email ?? "Student #{$s->id}";
+                    }
+                    return [
+                        'id'    => (int) $s->id,
+                        'name'  => $fullName,
+                        'email' => (string) ($s->email ?? ''),
+                    ];
+                })
+                ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+                ->values()
+                ->all();
+        }
+
+        return $map;
+    }
+
     protected function resolveModuleDisk(?string $path): ?string
     {
         if (!$path) {
@@ -137,9 +210,6 @@ class QuizController extends Controller
         return in_array($t, self::QUESTION_TYPES, true) ? $t : 'multiple_choice';
     }
 
-    /**
-     * Resolve per-question time limit in seconds from (time_value + time_unit) or legacy time_limit.
-     */
     protected function resolveQuestionSeconds(array $qData): int
     {
         if (isset($qData['time_value']) && isset($qData['time_unit'])) {
@@ -155,9 +225,6 @@ class QuizController extends Controller
         return max(5, (int) ($qData['time_limit'] ?? 30));
     }
 
-    /**
-     * Extract structured question payload from a Question model (supports legacy & 7-type formats).
-     */
     protected function serializeQuestionForBankOrArena(Question $q): array
     {
         $type = $this->normalizeQuestionType($q->question_type ?? $q->type ?? 'multiple_choice');
@@ -206,9 +273,6 @@ class QuizController extends Controller
         ];
     }
 
-    /**
-     * Build published class files list from App\Models\Module for the AI Generator drawer.
-     */
     protected function buildClassModulesList($classes): array
     {
         $classIds = $classes->pluck('id');
@@ -233,9 +297,6 @@ class QuizController extends Controller
             ->all();
     }
 
-    /**
-     * Build per-quiz Question Bank dataset from already-published quizzes.
-     */
     protected function buildQuestionBank($user, $classes): array
     {
         $classIds = $classes->pluck('id');
@@ -280,7 +341,7 @@ class QuizController extends Controller
                 ->whereNotNull('published_at')
                 ->latest()
                 ->get()
-                ->filter(fn ($quiz) => $quiz->isPublished())
+                ->filter(fn ($quiz) => $quiz->isPublished() && $this->isStudentTargetedForQuiz($quiz, (int) $user->id))
                 ->values();
         }
 
@@ -334,7 +395,6 @@ class QuizController extends Controller
     {
         $responses = $attempt->responses;
 
-        // Fallback to quiz questions if an older attempt has no saved QuestionResponse rows
         if ($responses->isEmpty() && $attempt->quiz) {
             return $attempt->quiz->questions->values()->map(function (Question $q, int $idx) {
                 $serialized = $this->serializeQuestionForBankOrArena($q);
@@ -465,7 +525,6 @@ class QuizController extends Controller
                 $studentAnswerText = !empty($formattedBlanks) ? implode(' • ', $formattedBlanks) : 'No answer typed';
                 $correctAnswerText = !empty($formattedExpected) ? implode(' • ', $formattedExpected) : '—';
             } else {
-                // short_answer & essay
                 $studentAnswerText = trim((string) ($resp->typed_answer ?? '')) !== ''
                     ? (string) $resp->typed_answer
                     : 'No answer typed';
@@ -499,7 +558,7 @@ class QuizController extends Controller
         $user = Auth::user();
         abort_unless($this->canManageQuizzes($user), 403);
 
-        $classes = $user->role === 'admin' ? Classroom::all() : $user->ownedClasses;
+        $classes = $user->role === 'admin' ? Classroom::with('students')->get() : $user->ownedClasses()->with('students')->get();
 
         if ($user->isTeacher() && $classes->isEmpty()) {
             return redirect()
@@ -528,13 +587,15 @@ class QuizController extends Controller
 
         $questionBank = $this->buildQuestionBank($user, $classes);
         $classModules = $this->buildClassModulesList($classes);
+        $classStudentsMap = $this->buildClassStudentsMap($classes);
 
         return view('quiz.create', compact(
             'classes',
             'selectedClass',
             'preselectedModule',
             'questionBank',
-            'classModules'
+            'classModules',
+            'classStudentsMap'
         ));
     }
 
@@ -543,7 +604,7 @@ class QuizController extends Controller
         $user = Auth::user();
         abort_unless($this->canManageQuizzes($user), 403);
 
-        $classes = $user->role === 'admin' ? Classroom::all() : $user->ownedClasses;
+        $classes = $user->role === 'admin' ? Classroom::with('students')->get() : $user->ownedClasses()->with('students')->get();
         if ($user->isTeacher() && $classes->isEmpty()) {
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json([
@@ -660,6 +721,7 @@ class QuizController extends Controller
 
             $questionBank = $this->buildQuestionBank($user, $classes);
             $classModules = $this->buildClassModulesList($classes);
+            $classStudentsMap = $this->buildClassStudentsMap($classes);
 
             return view('quiz.create', [
                 'classes'            => $classes,
@@ -667,6 +729,7 @@ class QuizController extends Controller
                 'preselectedModule'  => $preselectedModule,
                 'questionBank'       => $questionBank,
                 'classModules'       => $classModules,
+                'classStudentsMap'   => $classStudentsMap,
                 'generatedQuestions' => $generatedQuestions,
                 'quiz_title'         => $request->quiz_title,
                 'subject'            => $request->subject,
@@ -732,9 +795,6 @@ class QuizController extends Controller
         }
     }
 
-    /**
-     * Normalize incoming question payload across all 7 question types.
-     */
     protected function buildQuestionAttributes(array $qData, ?int $topicId = null): array
     {
         $type = $this->normalizeQuestionType($qData['type'] ?? 'multiple_choice');
@@ -827,7 +887,7 @@ class QuizController extends Controller
             'correct_answer'     => $correctAnswerString,
             'difficulty_level'   => strtolower($qData['difficulty'] ?? 'easy'),
             'time_limit_seconds' => $this->resolveQuestionSeconds($qData),
-            'points'             => (int) ($qData['points'] ?? 100),
+            'points'             => max(1, (int) ($qData['points'] ?? 100)),
         ];
 
         if ($this->hasQuestionsTypeColumn()) {
@@ -846,9 +906,6 @@ class QuizController extends Controller
         return $attributes;
     }
 
-    /**
-     * Find an existing quiz by quiz_id or draft_token owned by the current user so auto-saves never create duplicates.
-     */
     protected function findExistingDraftForUser($user, Request $request): ?Quiz
     {
         $allowedClassIds = $user->role === 'admin'
@@ -902,7 +959,6 @@ class QuizController extends Controller
                 ->with('error', 'You need to create at least one classroom before creating a quiz.');
         }
 
-        // If this session already created/owns a quiz (via quiz_id or draft_token), update it in place instead of creating a duplicate
         $existingQuiz = $this->findExistingDraftForUser($user, $request);
         if ($existingQuiz) {
             return $this->update($request, $existingQuiz);
@@ -920,6 +976,8 @@ class QuizController extends Controller
                 'published_at'           => 'nullable|date',
                 'deadline_at'            => 'nullable|date',
                 'save_action'            => 'nullable|string|in:draft,publish',
+                'target_student_ids'     => 'nullable|array',
+                'target_student_ids.*'   => 'integer',
                 'questions'              => 'nullable|array',
                 'questions.*.id'         => 'nullable|integer',
                 'questions.*.text'       => 'nullable|string',
@@ -927,6 +985,7 @@ class QuizController extends Controller
                 'questions.*.options'    => 'nullable|array',
                 'questions.*.answer'     => 'nullable|string',
                 'questions.*.difficulty' => 'nullable|string|in:easy,medium,hard',
+                'questions.*.points'     => 'nullable|integer|min:1|max:5000',
                 'questions.*.time_value' => 'nullable|integer|min:1',
                 'questions.*.time_unit'  => 'nullable|string|in:seconds,minutes,hours',
             ]);
@@ -953,12 +1012,15 @@ class QuizController extends Controller
                 'published_at'           => 'nullable|date',
                 'deadline_at'            => 'nullable|date',
                 'save_action'            => 'nullable|string|in:draft,publish',
+                'target_student_ids'     => 'nullable|array',
+                'target_student_ids.*'   => 'integer',
                 'questions'              => 'required|array|min:1',
                 'questions.*.text'       => 'required|string',
                 'questions.*.type'       => 'nullable|string|in:' . implode(',', self::QUESTION_TYPES),
                 'questions.*.options'    => 'nullable|array',
                 'questions.*.answer'     => 'nullable|string',
                 'questions.*.difficulty' => 'nullable|string|in:easy,medium,hard',
+                'questions.*.points'     => 'nullable|integer|min:1|max:5000',
                 'questions.*.time_value' => 'nullable|integer|min:1',
                 'questions.*.time_unit'  => 'nullable|string|in:seconds,minutes,hours',
             ]);
@@ -972,14 +1034,16 @@ class QuizController extends Controller
         $hasPivot  = $this->hasQuizQuestionsPivotTable();
         $isPublish = !$isAutoSave && $request->input('save_action', 'publish') === 'publish';
         $draftToken = trim((string) $request->input('draft_token', ''));
+        $targetStudentIds = $this->sanitizeTargetStudentIds($request, (int) $request->class_id);
 
-        $result = DB::transaction(function () use ($request, $hasQuizId, $hasPivot, $isPublish, $draftToken) {
+        $result = DB::transaction(function () use ($request, $hasQuizId, $hasPivot, $isPublish, $draftToken, $targetStudentIds) {
             $title = trim((string) $request->input('quiz_title', '')) ?: 'Untitled Draft Quiz';
             $subject = trim((string) $request->input('subject', '')) ?: 'General';
 
             $config = [
                 'is_draft'             => !$isPublish,
                 'scheduled_publish_at' => $request->published_at,
+                'target_student_ids'   => $targetStudentIds,
             ];
             if ($draftToken !== '') {
                 $config['draft_token'] = $draftToken;
@@ -1042,9 +1106,12 @@ class QuizController extends Controller
         }
 
         $redirectRoute = $user->role === 'admin' ? 'admin.quizzes.index' : 'quiz.index';
+        $specialLabel = !empty($targetStudentIds)
+            ? ' (Special Exam assigned to ' . count($targetStudentIds) . ' student' . (count($targetStudentIds) === 1 ? '' : 's') . ')'
+            : '';
         $message = $isPublish
-            ? 'Quiz published & added to your Question Bank!'
-            : 'Quiz saved as a Draft! You can edit or publish it anytime.';
+            ? "Quiz published & added to your Question Bank!{$specialLabel}"
+            : "Quiz saved as a Draft! You can edit or publish it anytime.{$specialLabel}";
 
         return redirect()->route($redirectRoute)->with('success', $message);
     }
@@ -1058,7 +1125,6 @@ class QuizController extends Controller
             abort_unless($user->ownedClasses->contains($quiz->class_id), 403);
         }
 
-        // Automatically unpublish a published quiz when entering the quiz editor
         if ($quiz->isPublished()) {
             $config = is_array($quiz->config) ? $quiz->config : [];
             $config['is_draft'] = true;
@@ -1080,10 +1146,11 @@ class QuizController extends Controller
         }
 
         $quiz->load('questions');
-        $classes = $user->role === 'admin' ? Classroom::all() : $user->ownedClasses;
+        $classes = $user->role === 'admin' ? Classroom::with('students')->get() : $user->ownedClasses()->with('students')->get();
         $selectedClass = $classes->firstWhere('id', $quiz->class_id) ?? $classes->first();
         $questionBank = $this->buildQuestionBank($user, $classes);
         $classModules = $this->buildClassModulesList($classes);
+        $classStudentsMap = $this->buildClassStudentsMap($classes);
 
         $generatedQuestions = $quiz->questions
             ->map(fn ($q) => $this->serializeQuestionForBankOrArena($q))
@@ -1093,12 +1160,15 @@ class QuizController extends Controller
         $scheduledPublish = $quiz->published_at
             ?? ($quiz->config['scheduled_publish_at'] ?? null);
 
+        $targetStudentIds = array_values(array_map('intval', (array) ($quiz->config['target_student_ids'] ?? [])));
+
         return view('quiz.create', [
             'classes'            => $classes,
             'selectedClass'      => $selectedClass,
             'preselectedModule'  => null,
             'questionBank'       => $questionBank,
             'classModules'       => $classModules,
+            'classStudentsMap'   => $classStudentsMap,
             'editingQuiz'        => $quiz,
             'generatedQuestions' => $generatedQuestions,
             'quiz_title'         => $quiz->title,
@@ -1106,6 +1176,7 @@ class QuizController extends Controller
             'max_attempts'       => $quiz->max_attempts,
             'published_at'       => $scheduledPublish,
             'deadline_at'        => $quiz->deadline_at,
+            'targetStudentIds'   => $targetStudentIds,
         ]);
     }
 
@@ -1131,6 +1202,8 @@ class QuizController extends Controller
             'published_at'           => 'nullable|date',
             'deadline_at'            => 'nullable|date',
             'save_action'            => 'nullable|string|in:draft,publish',
+            'target_student_ids'     => 'nullable|array',
+            'target_student_ids.*'   => 'integer',
             'questions'              => 'nullable|array',
             'questions.*.id'         => 'nullable|integer',
             'questions.*.text'       => $isAutoSave ? 'nullable|string' : 'required_with:questions|string',
@@ -1138,6 +1211,7 @@ class QuizController extends Controller
             'questions.*.options'    => 'nullable|array',
             'questions.*.answer'     => 'nullable|string',
             'questions.*.difficulty' => 'nullable|string|in:easy,medium,hard',
+            'questions.*.points'     => 'nullable|integer|min:1|max:5000',
             'questions.*.time_value' => 'nullable|integer|min:1',
             'questions.*.time_unit'  => 'nullable|string|in:seconds,minutes,hours',
         ]);
@@ -1146,8 +1220,10 @@ class QuizController extends Controller
         $hasPivot  = $this->hasQuizQuestionsPivotTable();
         $isPublish = !$isAutoSave && $request->input('save_action', 'publish') === 'publish';
         $draftToken = trim((string) $request->input('draft_token', ''));
+        $resolvedClassId = (int) ($request->filled('class_id') ? $request->class_id : $quiz->class_id);
+        $targetStudentIds = $this->sanitizeTargetStudentIds($request, $resolvedClassId);
 
-        $keptIds = DB::transaction(function () use ($request, $quiz, $hasQuizId, $hasPivot, $isPublish, $draftToken) {
+        $keptIds = DB::transaction(function () use ($request, $quiz, $hasQuizId, $hasPivot, $isPublish, $draftToken, $targetStudentIds) {
             $incomingTitle = trim((string) $request->input('quiz_title', $request->input('title', '')));
             if ($incomingTitle !== '') {
                 $quiz->title = $incomingTitle;
@@ -1167,6 +1243,7 @@ class QuizController extends Controller
 
             $config = is_array($quiz->config) ? $quiz->config : [];
             $config['is_draft'] = !$isPublish;
+            $config['target_student_ids'] = $targetStudentIds;
             if ($draftToken !== '') {
                 $config['draft_token'] = $draftToken;
             }
@@ -1234,9 +1311,12 @@ class QuizController extends Controller
         }
 
         $redirectRoute = $user->role === 'admin' ? 'admin.quizzes.index' : 'quiz.index';
+        $specialLabel = !empty($targetStudentIds)
+            ? ' (Special Exam assigned to ' . count($targetStudentIds) . ' student' . (count($targetStudentIds) === 1 ? '' : 's') . ')'
+            : '';
         $message = $isPublish
-            ? 'Quiz updated and published!'
-            : 'Draft changes saved!';
+            ? "Quiz updated and published!{$specialLabel}"
+            : "Draft changes saved!{$specialLabel}";
 
         return redirect()->route($redirectRoute)->with('success', $message);
     }
@@ -1302,7 +1382,12 @@ class QuizController extends Controller
     {
         $user = Auth::user();
         if ($user->isStudent()) {
-            abort_unless($user->joinedClasses->contains($quiz->class_id) && $quiz->isPublished(), 403);
+            abort_unless(
+                $user->joinedClasses->contains($quiz->class_id)
+                && $quiz->isPublished()
+                && $this->isStudentTargetedForQuiz($quiz, (int) $user->id),
+                403
+            );
         }
 
         if ($this->canManageQuizzes($user)) {
@@ -1405,7 +1490,12 @@ class QuizController extends Controller
         $quiz = Quiz::with('questions')->findOrFail($request->quiz_id);
         $user = Auth::user();
 
-        abort_unless($user->isStudent() && $quiz->isPublished(), 403);
+        abort_unless(
+            $user->isStudent()
+            && $quiz->isPublished()
+            && $this->isStudentTargetedForQuiz($quiz, (int) $user->id),
+            403
+        );
 
         $attemptsCount = QuizAttempt::where('quiz_id', $quiz->id)
             ->where('student_id', $user->id)
@@ -1509,9 +1599,6 @@ class QuizController extends Controller
         ]);
     }
 
-    /**
-     * Evaluate student response across all 7 question types.
-     */
     protected function evaluateStudentAnswer(array $questionData, Request $request): array
     {
         $type = $this->normalizeQuestionType($questionData['type'] ?? 'multiple_choice');

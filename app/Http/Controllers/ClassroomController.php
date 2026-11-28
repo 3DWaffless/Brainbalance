@@ -16,7 +16,6 @@ class ClassroomController extends Controller
         $user = Auth::user();
 
         if ($user->isTeacher()) {
-            // Fetch teacher's owned classes with student counts
             $ownedClasses = Classroom::where('teacher_id', $user->id)
                 ->withCount('students')
                 ->with(['quizzes', 'students'])
@@ -25,7 +24,6 @@ class ClassroomController extends Controller
 
             $joinedClasses = collect();
 
-            // Fetch quizzes created for the teacher's classes (eager-load classroom)
             $classIds = $ownedClasses->pluck('id');
             $recentQuizzes = Quiz::with('classroom')
                 ->whereIn('class_id', $classIds)
@@ -33,7 +31,6 @@ class ClassroomController extends Controller
                 ->take(5)
                 ->get();
 
-            // Calculate aggregate student count and published quizzes across all classes
             $totalStudentsCount = $ownedClasses->sum('students_count');
             $activeClassesCount = $ownedClasses->count();
             $publishedQuizzesCount = Quiz::whereIn('class_id', $classIds)
@@ -51,7 +48,6 @@ class ClassroomController extends Controller
                 'publishedQuizzesCount'
             ));
         } else {
-            // Fetch student's joined classes
             $ownedClasses = collect();
             $joinedClasses = $user->joinedClasses()
                 ->withCount('students')
@@ -77,22 +73,37 @@ class ClassroomController extends Controller
         }
     }
 
+    protected function classCodeExists(string $code): bool
+    {
+        return Classroom::query()
+            ->when(Schema::hasColumn('classes', 'class_code'), fn ($q) => $q->orWhere('class_code', $code))
+            ->when(Schema::hasColumn('classes', 'code'), fn ($q) => $q->orWhere('code', $code))
+            ->exists();
+    }
+
     public function store(Request $request)
     {
         $request->validate([
-            'name'    => 'required|string|max:255',
-            'subject' => 'required|string|in:Math,English,math,english',
-            'section' => 'nullable|string|max:255',
+            'name'       => 'required|string|max:255',
+            'subject'    => 'required|string|in:Math,English,math,english',
+            'class_code' => 'nullable|string|alpha_num|min:4|max:12',
+            'section'    => 'nullable|string|max:255',
         ]);
 
-        // Generate a unique non-repeating class code
-        do {
-            $code = strtoupper(substr(md5(uniqid(mt_rand(), true)), 0, 8));
-            $exists = Classroom::query()
-                ->when(Schema::hasColumn('classes', 'class_code'), fn ($q) => $q->orWhere('class_code', $code))
-                ->when(Schema::hasColumn('classes', 'code'), fn ($q) => $q->orWhere('code', $code))
-                ->exists();
-        } while ($exists);
+        $requestedCode = strtoupper(trim((string) $request->input('class_code', '')));
+
+        if ($requestedCode !== '') {
+            if ($this->classCodeExists($requestedCode)) {
+                return back()
+                    ->withErrors(['class_code' => "The class code \"{$requestedCode}\" is already in use. Click Randomize to generate a new one."])
+                    ->withInput();
+            }
+            $code = $requestedCode;
+        } else {
+            do {
+                $code = strtoupper(Str::random(6));
+            } while ($this->classCodeExists($code));
+        }
 
         $attributes = [
             'teacher_id' => Auth::id(),
@@ -119,7 +130,11 @@ class ClassroomController extends Controller
             'class_code' => 'required|string',
         ]);
 
-        $classroom = Classroom::where('class_code', strtoupper(trim($request->class_code)))->first();
+        $inputCode = strtoupper(trim($request->class_code));
+        $classroom = Classroom::query()
+            ->when(Schema::hasColumn('classes', 'class_code'), fn ($q) => $q->orWhere('class_code', $inputCode))
+            ->when(Schema::hasColumn('classes', 'code'), fn ($q) => $q->orWhere('code', $inputCode))
+            ->first();
 
         if (!$classroom) {
             return back()
@@ -177,11 +192,7 @@ class ClassroomController extends Controller
     {
         do {
             $code = strtoupper(Str::random(6));
-            $exists = Classroom::query()
-                ->when(Schema::hasColumn('classes', 'class_code'), fn ($q) => $q->orWhere('class_code', $code))
-                ->when(Schema::hasColumn('classes', 'code'), fn ($q) => $q->orWhere('code', $code))
-                ->exists();
-        } while ($exists);
+        } while ($this->classCodeExists($code));
 
         return $code;
     }

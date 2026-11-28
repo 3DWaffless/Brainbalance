@@ -463,68 +463,6 @@
         background: #FEE2E2;
     }
 
-    /* Dashboard-style Guide Sidebar Card */
-    .sidebar-card {
-        background: #FFFFFF;
-        color: var(--bb-ink);
-        border-radius: 26px;
-        border: 3px solid var(--bb-border);
-        box-shadow: 0 6px 0 var(--bb-border);
-        overflow: hidden;
-    }
-
-    .sidebar-header {
-        background: linear-gradient(135deg, #0066D6 0%, #1DC4DF 100%);
-        color: #FFFFFF;
-        padding: 18px 22px;
-        border-bottom: 3px solid var(--bb-blue-deep);
-    }
-
-    .sidebar-title {
-        font-family: 'Fredoka', 'Nunito', sans-serif;
-        font-size: 18px;
-        font-weight: 700;
-        margin: 0;
-    }
-
-    .sidebar-body {
-        padding: 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-    }
-
-    .sidebar-item {
-        font-size: 12.5px;
-        font-weight: 700;
-        line-height: 1.55;
-        color: var(--bb-ink);
-        background: var(--bb-surface);
-        border: 2px solid var(--bb-border);
-        padding: 12px 14px;
-        border-radius: 16px;
-    }
-
-    .sidebar-item.accent-blue {
-        background: #EBF5FF;
-        border-color: #93C5FD;
-    }
-
-    .sidebar-item.accent-orange {
-        background: #FFF7ED;
-        border-color: #FED7AA;
-    }
-
-    .sidebar-item.accent-green {
-        background: #F4FCEB;
-        border-color: #BEF264;
-    }
-
-    .sidebar-item.accent-amber {
-        background: #FEFCE8;
-        border-color: #FDE047;
-    }
-
     /* Slide-over Drawers (Question Bank & AI Generator share identical formatting) */
     .bank-overlay {
         position: fixed;
@@ -581,6 +519,13 @@
     $isEditing = isset($editingQuiz) && $editingQuiz;
     $bankTotalQuestions = collect($questionBank ?? [])->sum(fn ($q) => count($q['questions'] ?? []));
     $publishedModulesCount = collect($classModules ?? [])->count();
+
+    $initialTargetStudentIds = old(
+        'target_student_ids',
+        $targetStudentIds ?? ($isEditing ? (array) ($editingQuiz->config['target_student_ids'] ?? []) : [])
+    );
+    $initialTargetStudentIds = array_values(array_map('intval', (array) $initialTargetStudentIds));
+    $isSpecialExamInitially = count($initialTargetStudentIds) > 0;
 
     $defaultPublishedAt = old(
         'published_at',
@@ -732,6 +677,54 @@
                         </div>
                     </div>
 
+                    {{-- TARGET AUDIENCE / SPECIAL EXAM SELECTOR --}}
+                    <div class="p-4 rounded-2xl border-2.5 border-[#C7E0FF] bg-[#F5FAFF] mb-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                            <div>
+                                <span class="form-label text-[#0D2B4E] block">Assign To (Target Students / Special Exam)</span>
+                                <span class="text-[11px] font-bold text-[#4A688A]">Publish to the entire class or restrict this quiz to specific students only.</span>
+                            </div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button"
+                                        id="targetModeAllBtn"
+                                        onclick="setTargetAudienceMode('all')"
+                                        class="type-pill-btn {{ !$isSpecialExamInitially ? 'active' : '' }}">
+                                    👥 All Students in Class
+                                </button>
+                                <button type="button"
+                                        id="targetModeSpecificBtn"
+                                        onclick="setTargetAudienceMode('specific')"
+                                        class="type-pill-btn {{ $isSpecialExamInitially ? 'active' : '' }}">
+                                    🌟 Specific Students (Special Exam)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="specificStudentsPanel" style="{{ $isSpecialExamInitially ? '' : 'display:none;' }}" class="mt-3 pt-3 border-t-2 border-dashed border-[#C7E0FF]">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                                <span class="text-xs font-black text-[#C2410C]">
+                                    🌟 Selected: <span id="selectedTargetStudentsCount">{{ count($initialTargetStudentIds) }}</span> student(s) — hidden from all other students
+                                </span>
+                                <div class="flex items-center gap-1.5">
+                                    <button type="button" onclick="toggleAllTargetStudents(true)" class="px-2.5 py-1 rounded-xl bg-white border border-[#93C5FD] text-[#0066D6] text-[11px] font-black cursor-pointer">
+                                        Select All
+                                    </button>
+                                    <button type="button" onclick="toggleAllTargetStudents(false)" class="px-2.5 py-1 rounded-xl bg-white border border-[#FECACA] text-[#DC2626] text-[11px] font-black cursor-pointer">
+                                        Clear
+                                    </button>
+                                </div>
+                            </div>
+
+                            <input type="text"
+                                   id="targetStudentSearchInput"
+                                   oninput="renderTargetStudentsList()"
+                                   placeholder="🔍 Search enrolled student by name or email..."
+                                   class="form-control bg-white mb-2.5 py-2 text-xs">
+
+                            <div id="targetStudentsChecklist" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1"></div>
+                        </div>
+                    </div>
+
                     <div class="flex flex-wrap items-center justify-between gap-2 my-5 pt-4 border-t-2 border-dashed border-[#C7E0FF]">
                         <h3 class="font-display text-lg font-bold text-[#0D2B4E]">
                             Quiz Questions (<span id="totalQuestionsBadge" class="text-[#0066D6]">0</span>)
@@ -876,7 +869,7 @@
                 <div id="aiErrorBox" class="error-banner mt-3" style="display: none;"></div>
             </div>
 
-            {{-- 3. Generated Questions Preview (Identical card formatting to Question Bank) --}}
+            {{-- 3. Generated Questions Preview --}}
             <div id="aiResultsSection" style="display: none;">
                 <div class="flex items-center justify-between gap-2 mb-2.5">
                     <span class="font-display text-base font-bold text-[#0D2B4E]">
@@ -965,6 +958,7 @@
 <script>
     const QUESTION_BANK = @json($questionBank ?? []);
     const CLASS_MODULES = @json($classModules ?? []);
+    const CLASS_STUDENTS_MAP = @json($classStudentsMap ?? []);
     const PRESELECTED_MODULE_ID = @json(isset($preselectedModule) && $preselectedModule ? $preselectedModule->id : null);
     const INITIAL_QUESTIONS = @json($generatedQuestions ?? []);
     const GENERATE_URL = @json(route('quiz.generate'));
@@ -978,6 +972,9 @@
     let activeQuizId = LOCKED_EDIT_QUIZ_ID;
     let activeUpdateUrl = LOCKED_EDIT_UPDATE_URL;
     let activeDraftToken = @json($isEditing ? ($editingQuiz->config['draft_token'] ?? '') : '');
+
+    let targetAudienceMode = @json($isSpecialExamInitially ? 'specific' : 'all');
+    const selectedTargetStudentIds = new Set(@json($initialTargetStudentIds));
 
     let isExplicitSubmit = false;
     let isDirty = false;
@@ -1047,6 +1044,132 @@
         if (!badge || !label) return;
         badge.className = 'autosave-badge ' + state;
         label.textContent = text;
+    }
+
+    /* =========================================================================
+       SPECIAL EXAM / TARGET AUDIENCE SELECTOR
+       ========================================================================= */
+    function getActiveClassStudents() {
+        const classId = String(document.getElementById('manualClassId')?.value || '');
+        return Array.isArray(CLASS_STUDENTS_MAP[classId]) ? CLASS_STUDENTS_MAP[classId] : [];
+    }
+
+    function setTargetAudienceMode(mode, skipDirty = false) {
+        targetAudienceMode = mode === 'specific' ? 'specific' : 'all';
+        const allBtn = document.getElementById('targetModeAllBtn');
+        const specBtn = document.getElementById('targetModeSpecificBtn');
+        const panel = document.getElementById('specificStudentsPanel');
+
+        if (targetAudienceMode === 'specific') {
+            allBtn?.classList.remove('active');
+            specBtn?.classList.add('active');
+            if (panel) panel.style.display = 'block';
+            renderTargetStudentsList();
+        } else {
+            specBtn?.classList.remove('active');
+            allBtn?.classList.add('active');
+            selectedTargetStudentIds.clear();
+            if (panel) {
+                panel.style.display = 'none';
+            }
+            const list = document.getElementById('targetStudentsChecklist');
+            if (list) list.innerHTML = '';
+            updateTargetStudentsCounter();
+        }
+
+        if (!skipDirty) {
+            markDraftDirty(true);
+        }
+    }
+
+    function updateTargetStudentsCounter() {
+        const el = document.getElementById('selectedTargetStudentsCount');
+        if (el) {
+            el.textContent = selectedTargetStudentIds.size;
+        }
+    }
+
+    function toggleTargetStudent(studentId, checked) {
+        const id = Number(studentId);
+        if (checked) {
+            selectedTargetStudentIds.add(id);
+        } else {
+            selectedTargetStudentIds.delete(id);
+        }
+        updateTargetStudentsCounter();
+        markDraftDirty(true);
+    }
+
+    function toggleAllTargetStudents(checked) {
+        const students = getActiveClassStudents();
+        selectedTargetStudentIds.clear();
+        if (checked) {
+            students.forEach(s => selectedTargetStudentIds.add(Number(s.id)));
+        }
+        renderTargetStudentsList();
+        markDraftDirty(true);
+    }
+
+    function renderTargetStudentsList() {
+        const container = document.getElementById('targetStudentsChecklist');
+        if (!container) return;
+
+        if (targetAudienceMode !== 'specific') {
+            container.innerHTML = '';
+            updateTargetStudentsCounter();
+            return;
+        }
+
+        const students = getActiveClassStudents();
+        const validIds = new Set(students.map(s => Number(s.id)));
+        Array.from(selectedTargetStudentIds).forEach(id => {
+            if (!validIds.has(id)) {
+                selectedTargetStudentIds.delete(id);
+            }
+        });
+
+        updateTargetStudentsCounter();
+
+        if (!students.length) {
+            container.innerHTML = `
+                <div class="col-span-full p-3 text-center rounded-xl bg-white border-2 border-dashed border-[#C7E0FF] text-xs font-extrabold text-[#4A688A]">
+                    No students enrolled in this class yet.
+                </div>`;
+            return;
+        }
+
+        const keyword = (document.getElementById('targetStudentSearchInput')?.value || '').trim().toLowerCase();
+        const filtered = students.filter(s => {
+            if (!keyword) return true;
+            return (s.name || '').toLowerCase().includes(keyword) || (s.email || '').toLowerCase().includes(keyword);
+        });
+
+        if (!filtered.length) {
+            container.innerHTML = `
+                <div class="col-span-full p-3 text-center rounded-xl bg-white border border-[#C7E0FF] text-xs font-bold text-[#4A688A]">
+                    No enrolled students matched "${escapeHtml(keyword)}".
+                </div>`;
+            return;
+        }
+
+        container.innerHTML = filtered.map(s => {
+            const id = Number(s.id);
+            const isChecked = selectedTargetStudentIds.has(id);
+            return `
+                <label class="flex items-center gap-2.5 p-2.5 rounded-xl border-2 ${isChecked ? 'border-[#FF8400] bg-[#FFF7ED]' : 'border-[#E2E8F0] bg-white hover:border-[#93C5FD]'} cursor-pointer">
+                    <input type="checkbox"
+                           name="target_student_ids[]"
+                           value="${id}"
+                           ${isChecked ? 'checked' : ''}
+                           onchange="toggleTargetStudent(${id}, this.checked)"
+                           class="w-4 h-4 accent-[#FF8400] shrink-0">
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs font-black text-[#0D2B4E] truncate">${escapeHtml(s.name)}</div>
+                        ${s.email ? `<div class="text-[10px] font-bold text-[#4A688A] truncate">${escapeHtml(s.email)}</div>` : ''}
+                    </div>
+                </label>
+            `;
+        }).join('');
     }
 
     /* =========================================================================
@@ -1124,6 +1247,8 @@
             maxAttempts: document.getElementById('quizMaxAttemptsInput')?.value || '1',
             publishedAt: document.getElementById('quizPublishedAtInput')?.value || '',
             deadlineAt: document.getElementById('quizDeadlineAtInput')?.value || '',
+            targetAudienceMode: targetAudienceMode,
+            targetStudentIds: Array.from(selectedTargetStudentIds),
             questions: cards.map(serializeQuestionCard),
             updatedAt: Date.now(),
             syncedAt: syncedAt,
@@ -1152,7 +1277,6 @@
     function switchFormToEditMode(quizId, updateUrl) {
         if (!quizId || !updateUrl) return;
 
-        // If this page was opened specifically to edit a locked quiz ID, never switch to another ID
         if (LOCKED_EDIT_QUIZ_ID && Number(quizId) !== Number(LOCKED_EDIT_QUIZ_ID)) {
             return;
         }
@@ -1198,6 +1322,13 @@
         formData.set('save_action', 'draft');
         formData.set('draft_token', activeDraftToken);
 
+        formData.delete('target_student_ids[]');
+        if (targetAudienceMode === 'specific') {
+            selectedTargetStudentIds.forEach(id => {
+                formData.append('target_student_ids[]', String(id));
+            });
+        }
+
         if (activeQuizId) {
             formData.set('quiz_id', String(activeQuizId));
         }
@@ -1230,7 +1361,6 @@
         if (!activeQuizId && !hasMeaningfulDraftContent()) return false;
 
         if (useKeepalive) {
-            // Prevent duplicate requests when both visibilitychange and pagehide fire on tab close
             if (exitKeepaliveSent) return false;
             exitKeepaliveSent = true;
 
@@ -1357,7 +1487,6 @@
                 return false;
             }
 
-            // If we are on /quiz/{id}/edit, reject any snapshot that does not belong to this quiz ID
             if (LOCKED_EDIT_QUIZ_ID && saved.quizId && Number(saved.quizId) !== Number(LOCKED_EDIT_QUIZ_ID)) {
                 return false;
             }
@@ -1367,7 +1496,6 @@
                 ensureDraftToken();
             }
 
-            // Only restore if there were edits made after the last confirmed server sync
             const hasUnsyncedEdits = !saved.syncedAt || saved.updatedAt > saved.syncedAt;
             if (!hasUnsyncedEdits && activeQuizId) {
                 return false;
@@ -1400,6 +1528,12 @@
                 document.getElementById('quizDeadlineAtInput').value = saved.deadlineAt;
             }
 
+            if (saved.targetAudienceMode === 'specific' && Array.isArray(saved.targetStudentIds)) {
+                selectedTargetStudentIds.clear();
+                saved.targetStudentIds.forEach(id => selectedTargetStudentIds.add(Number(id)));
+                setTargetAudienceMode('specific', true);
+            }
+
             const container = document.getElementById('questionsContainer');
             container.innerHTML = '';
             saved.questions.forEach(q => addQuestionCard(q, true));
@@ -1416,6 +1550,7 @@
     function updateSelectedClass(classId) {
         const manualClassInput = document.getElementById('manualClassId');
         if (manualClassInput) manualClassInput.value = classId;
+        renderTargetStudentsList();
         renderAiClassModules();
         markDraftDirty(true);
     }
@@ -1424,6 +1559,11 @@
         const form = document.getElementById('manualForm');
         document.getElementById('saveActionInput').value = actionType;
         reindexAllCards();
+
+        if (targetAudienceMode === 'specific' && selectedTargetStudentIds.size === 0) {
+            alert('Please select at least one student for this Special Exam, or switch back to "All Students in Class".');
+            return;
+        }
 
         if (form.reportValidity()) {
             isExplicitSubmit = true;
@@ -1529,7 +1669,7 @@
                 </div>
                 <div>
                     <label class="form-label">XP</label>
-                    <input type="number" class="form-control q-points-field" value="${points}" min="10" max="1000" step="10" required>
+                    <input type="number" class="form-control q-points-field" value="${points}" min="1" max="5000" step="1" required>
                 </div>
                 <div>
                     <label class="form-label">Time Limit</label>
@@ -2319,13 +2459,16 @@
         ensureDraftToken();
         const wasRestored = restoreDraftSnapshotIfAvailable();
 
+        if (targetAudienceMode === 'specific') {
+            renderTargetStudentsList();
+        }
+
         if (!wasRestored) {
             if (Array.isArray(INITIAL_QUESTIONS) && INITIAL_QUESTIONS.length > 0) {
                 INITIAL_QUESTIONS.forEach(q => addQuestionCard(q, true));
             } else {
                 addQuestionCard({ type: 'multiple_choice' }, true);
             }
-            // Record baseline state so closing without making edits does not create duplicate requests
             persistLocalSnapshot(Date.now());
         } else {
             isDirty = true;
@@ -2335,6 +2478,9 @@
         const manualForm = document.getElementById('manualForm');
         if (manualForm) {
             manualForm.addEventListener('input', function(e) {
+                if (e.target.id === 'targetStudentSearchInput') {
+                    return;
+                }
                 if (e.target.id === 'quizTitleInput' && activeQuizId) {
                     const heading = document.getElementById('heroQuizHeading');
                     if (heading) {
@@ -2344,12 +2490,14 @@
                 markDraftDirty(false);
             });
 
-            manualForm.addEventListener('change', function() {
+            manualForm.addEventListener('change', function(e) {
+                if (e.target.id === 'targetStudentSearchInput') {
+                    return;
+                }
                 markDraftDirty(true);
             });
         }
 
-        // Deduplicated exit save: fires at most once per dirty edit cycle when closing or hiding tab
         document.addEventListener('visibilitychange', function() {
             if (document.visibilityState === 'hidden' && !isExplicitSubmit) {
                 clearTimeout(autoSaveDebounceTimer);
