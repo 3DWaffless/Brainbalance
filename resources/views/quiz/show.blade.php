@@ -318,15 +318,6 @@
         flex-wrap: wrap;
         gap: 7px;
     }
-    .level-badge {
-        font-size: 11.5px;
-        font-weight: 900;
-        padding: 5px 11px;
-        border-radius: 50px;
-    }
-    .level-easy   { background: #ECFCCB; color: #365314; border: 2px solid #84CC16; }
-    .level-medium { background: #E0F7FC; color: #0E7490; border: 2px solid #1DC4DF; }
-    .level-hard   { background: #FFF7ED; color: #9A3412; border: 2px solid #FF8400; }
 
     .streak-badge {
         background: #FFF7ED;
@@ -445,7 +436,6 @@
         box-shadow: 0 3px 0 #BAE6FD;
     }
 
-    /* Choice Buttons (Multiple Choice & Multiple Select) */
     .kid-options-stack {
         display: flex;
         flex-direction: column;
@@ -497,20 +487,19 @@
     .letter-2 { background: #ECFCCB; color: #365314; border: 2px solid #A3E635; }
     .letter-3 { background: #FFF7ED; color: #C2410C; border: 2px solid #FDBA74; }
 
-    .option-btn.correct-choice {
+    .correct-choice {
         background: #DCFCE7 !important;
         border-color: #22C55E !important;
         color: #14532D !important;
         box-shadow: 0 5px 0 #16A34A !important;
     }
-    .option-btn.wrong-choice {
+    .wrong-choice {
         background: #FFE4E6 !important;
         border-color: #F43F5E !important;
         color: #881337 !important;
         box-shadow: 0 5px 0 #E11D48 !important;
     }
 
-    /* True / False Battle Cards */
     .tf-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -545,7 +534,6 @@
         box-shadow: 0 6px 0 #D96B00;
     }
 
-    /* Interactive Matching Tiles */
     .match-board-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -576,7 +564,6 @@
         transform: scale(1.02);
     }
 
-    /* Inline Fill-in-the-Blank Slots */
     .inline-blank-input {
         display: inline-block;
         min-width: 110px;
@@ -598,7 +585,6 @@
         background: #EBF5FF;
     }
 
-    /* Short Answer & Essay Inputs */
     .kid-typed-input {
         width: 100%;
         padding: 15px 18px;
@@ -612,7 +598,6 @@
     }
     .kid-typed-input:focus { border-color: #0066D6; background: #FFF; }
 
-    /* Friendly Feedback Banner */
     .feedback-banner {
         padding: 14px 18px;
         border-radius: 18px;
@@ -635,7 +620,6 @@
         box-shadow: 0 4px 0 #FCD34D;
     }
 
-    /* Confetti Particles */
     .confetti-piece {
         position: absolute;
         width: 10px;
@@ -655,6 +639,7 @@
 @php
     $questionCount = $quiz->questions_count ?? $quiz->questions->count();
     $isPublished = $quiz->isPublished();
+    $isSpecialExam = !empty($quiz->target_student_ids);
 @endphp
 
 <div class="mb-5">
@@ -789,6 +774,9 @@
             <div>
                 <div class="flex items-center gap-2 flex-wrap mb-3">
                     <span class="badge-pill">{{ strtoupper($quiz->subject ?? 'General') }}</span>
+                    @if($isSpecialExam)
+                        <span class="status-pill-draft">🌟 Special Exam</span>
+                    @endif
                     @if($isPublished)
                         <span class="status-pill-published">🟢 Published</span>
                     @else
@@ -1022,10 +1010,9 @@
     let isSubmitting = false;
     let sharedAudioCtx = null;
 
-    // Interactive state for multi-select & matching
     let selectedMultiIndices = new Set();
     let activeMatchLeftIdx = null;
-    let matchedRightByLeft = {}; // { leftIdx: rightText }
+    let matchedRightByLeft = {};
 
     const optionLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
     const matchPalette = [
@@ -1292,12 +1279,6 @@
         const qType = data.question.type || 'multiple_choice';
         const progressPercent = Math.round((data.question_number / data.total_questions) * 100);
 
-        const diffLevel = (data.question.difficulty || data.level || 'easy').toLowerCase();
-        let levelClass = 'level-easy';
-        let levelLabel = '🌱 Sprout Level';
-        if (diffLevel === 'hard') { levelClass = 'level-hard'; levelLabel = '🚀 Super Level'; }
-        else if (diffLevel === 'medium') { levelClass = 'level-medium'; levelLabel = '⚡ Explorer Level'; }
-
         const currentStreak = data.current_streak || 0;
         let streakMultiplierText = '';
         if (currentStreak >= 5) streakMultiplierText = ' • 2x Boost!';
@@ -1324,7 +1305,6 @@
         let html = `
             <div class="kid-hud-bar">
                 <div class="kid-hud-pills">
-                    <span class="level-badge ${levelClass}">${levelLabel}</span>
                     <span class="streak-badge">🔥 ${currentStreak} in a row${streakMultiplierText}</span>
                     <span class="xp-badge">⭐ ${data.total_xp || 0} Stars</span>
                 </div>
@@ -1466,6 +1446,67 @@
         startTimer(data.question.time_limit || 30);
     }
 
+    function applyAnswerVisualHighlights(selectedIndex, wasCorrect) {
+        const resultClass = wasCorrect ? 'correct-choice' : 'wrong-choice';
+
+        if (selectedIndex !== null) {
+            const btn = document.getElementById(`opt-btn-${selectedIndex}`);
+            if (btn) btn.classList.add(resultClass);
+            return;
+        }
+
+        if (selectedMultiIndices.size > 0) {
+            selectedMultiIndices.forEach(idx => {
+                const btn = document.getElementById(`opt-btn-${idx}`);
+                if (btn) btn.classList.add(resultClass);
+            });
+        }
+
+        document.querySelectorAll('.match-tile[data-paired-left], .match-left-node').forEach(tile => {
+            if (tile.dataset.pairedLeft !== undefined || matchedRightByLeft[tile.dataset.leftIdx] !== undefined) {
+                tile.classList.add(resultClass);
+            }
+        });
+
+        document.querySelectorAll('.blank-slot-field, #typedAnswer').forEach(field => {
+            field.classList.add(resultClass);
+            field.disabled = true;
+        });
+    }
+
+    function buildUnlockedBadgesHtml(badges) {
+        if (!Array.isArray(badges) || badges.length === 0) return '';
+
+        const itemsHtml = badges.map(b => {
+            const name = escapeHtml(b.name || b.title || (typeof b === 'string' ? b : 'Achievement Medal'));
+            const desc = escapeHtml(b.description || b.message || 'Unlocked for completing this quiz!');
+            const imgHtml = b.image_url
+                ? `<img src="${escapeHtml(b.image_url)}" alt="${name}" style="width:44px; height:44px; object-fit:contain;">`
+                : `<span style="font-size:32px;">🏅</span>`;
+
+            return `
+                <div style="display:flex; align-items:center; gap:12px; background:#FFFFFF; border:2px solid #FACC15; border-radius:16px; padding:10px 14px; text-align:left; margin-top:8px;">
+                    <div style="width:48px; height:48px; border-radius:12px; background:#FEF9C3; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                        ${imgHtml}
+                    </div>
+                    <div>
+                        <div style="font-size:14px; font-weight:900; color:#0D2B4E;">${name}</div>
+                        <div style="font-size:12px; font-weight:700; color:#64748B;">${desc}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div style="background: linear-gradient(135deg, #FEF9C3, #FFF7ED); border: 3px solid #FACC15; border-radius: 20px; padding: 14px 16px; margin-bottom: 18px; box-shadow: 0 4px 0 #FDE047;">
+                <div style="font-size: 12px; font-weight: 900; color: #92400E; text-transform: uppercase; letter-spacing: 0.6px;">
+                    🎉 New Badge Unlocked!
+                </div>
+                ${itemsHtml}
+            </div>
+        `;
+    }
+
     async function submitAnswer(selectedIndex, isTimeout = false) {
         if (isSubmitting) return;
         isSubmitting = true;
@@ -1510,11 +1551,7 @@
             }
 
             const wasCorrect = Boolean(data.was_correct);
-
-            if (selectedIndex !== null) {
-                const btn = document.getElementById(`opt-btn-${selectedIndex}`);
-                if (btn) btn.classList.add(wasCorrect ? 'correct-choice' : 'wrong-choice');
-            }
+            applyAnswerVisualHighlights(selectedIndex, wasCorrect);
 
             if (feedbackContainer) {
                 if (isTimeout) {
@@ -1537,35 +1574,43 @@
                 if (data.finished) {
                     playSound('correct');
                     launchConfetti(42);
-                    const acc = Math.round(data.summary.accuracy || 0);
+                    const summary = data.summary || {};
+                    const acc = Math.round(summary.accuracy || 0);
                     const trophyEmoji = acc >= 80 ? '🏆' : (acc >= 50 ? '🌟' : '🎈');
                     const celebrationTitle = acc >= 80 ? 'Amazing Job, Superstar!' : 'Great Effort! Quest Complete!';
-
-                    if (Array.isArray(data.new_badges) && data.new_badges.length > 0 && window.showBrainBalanceToast) {
-                        data.new_badges.forEach((badgeAlert, idx) => {
-                            window.showBrainBalanceToast(badgeAlert, 3500 + (idx * 300));
-                        });
-                    }
+                    const badgesHtml = buildUnlockedBadgesHtml(data.new_badges);
+                    const reviewUrl = data.review_url || (data.attempt_id ? `/quiz/attempt/${data.attempt_id}/review` : null);
 
                     container.innerHTML = `
-                        <div style="text-align:center; padding: 20px 10px;">
-                            <div style="font-size: 68px; margin-bottom: 10px;">${trophyEmoji}</div>
-                            <h2 class="font-display" style="font-size: 28px; font-weight: 700; color:#0D2B4E; margin-bottom: 8px;">${celebrationTitle}</h2>
-                            <p style="font-size: 16px; font-weight: 800; color:#475569; margin-bottom: 20px;">
-                                You got <strong style="color:#16A34A; font-size: 20px;">${data.summary.score} out of ${data.summary.total}</strong> right! (${acc}%)
+                        <div style="text-align:center; padding: 16px 8px;">
+                            <div style="font-size: 64px; margin-bottom: 8px;">${trophyEmoji}</div>
+                            <h2 class="font-display" style="font-size: 26px; font-weight: 700; color:#0D2B4E; margin-bottom: 6px;">${celebrationTitle}</h2>
+                            <p style="font-size: 16px; font-weight: 800; color:#475569; margin-bottom: 16px;">
+                                You got <strong style="color:#16A34A; font-size: 20px;">${summary.score ?? 0} out of ${summary.total ?? 0}</strong> right! (${acc}%)
                             </p>
-                            <div style="background: linear-gradient(135deg, #FFF7ED, #EBF5FF); border: 3px solid #FF8400; border-radius: 22px; padding: 18px; margin-bottom: 24px; box-shadow: 0 5px 0 #FDBA74;">
+
+                            ${badgesHtml}
+
+                            <div style="background: linear-gradient(135deg, #FFF7ED, #EBF5FF); border: 3px solid #FF8400; border-radius: 22px; padding: 16px; margin-bottom: 20px; box-shadow: 0 5px 0 #FDBA74;">
                                 <div style="font-size: 12px; font-weight: 900; color: #C2410C; letter-spacing: 0.6px;">REWARDS EARNED</div>
                                 <div style="font-size: 28px; font-weight: 900; color: #0066D6; margin-top: 4px;">
-                                    +${data.summary.total_xp} XP ⭐
+                                    +${summary.total_xp ?? 0} XP ⭐
                                 </div>
                                 <div style="font-size: 13px; font-weight: 900; color: #3E8708; margin-top: 6px;">
-                                    Best Streak: 🔥 ${data.summary.max_streak} in a row!
+                                    Best Streak: 🔥 ${summary.max_streak ?? 0} in a row!
                                 </div>
                             </div>
-                            <button type="button" class="btn-kid-play" style="width:100%; justify-content:center;" onclick="window.location.reload()">
-                                🎉 See My Scoreboard
-                            </button>
+
+                            <div style="display:flex; flex-direction:column; gap:10px;">
+                                ${reviewUrl ? `
+                                    <a href="${escapeHtml(reviewUrl)}" class="btn-tactile-ghost" style="width:100%; justify-content:center; padding:12px;">
+                                        📊 Review My Answers
+                                    </a>
+                                ` : ''}
+                                <button type="button" class="btn-kid-play" style="width:100%; justify-content:center;" onclick="window.location.reload()">
+                                    🎉 See My Scoreboard
+                                </button>
+                            </div>
                         </div>
                     `;
                 } else {

@@ -19,7 +19,6 @@
         html { scroll-behavior: smooth; }
 
         :root {
-            /* Spectrum Palette from bal hance (6).png */
             --bb-blue: #0066D6;
             --bb-blue-dark: #004FA8;
             --bb-cyan: #1DC4DF;
@@ -30,7 +29,6 @@
             --bb-orange-dark: #D96B00;
             --bb-spectrum: linear-gradient(90deg, #0066D6 0%, #1DC4DF 33%, #68CC18 68%, #FF8400 100%);
 
-            /* Active Theme Tokens (Student Default: Royal Blue + Cyan) */
             --accent: #0066D6;
             --accent-dark: #004FA8;
             --accent-soft: #E0F7FC;
@@ -43,7 +41,6 @@
         }
 
         body.theme-teacher {
-            /* Teacher Theme: Vibrant Lime-Green from Spectrum */
             --accent: #55B310;
             --accent-dark: #3E8708;
             --accent-soft: #ECFCCB;
@@ -55,7 +52,6 @@
             --role-shadow: #A3E635;
         }
 
-        /* Landing Page Background Image (public/images/bglandingpage.png) */
         body {
             font-family: 'Nunito', sans-serif;
             color: #0D2B4E;
@@ -80,13 +76,6 @@
             background: var(--bb-spectrum);
         }
 
-        .bb-text-spectrum {
-            background: linear-gradient(90deg, #0066D6 0%, #1DC4DF 36%, #68CC18 70%, #FF8400 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        /* Sticky Top Navbar */
         .bb-nav {
             position: sticky;
             top: 0;
@@ -125,28 +114,6 @@
         }
         .bb-nav-links a:hover { color: #0066D6; }
 
-        .bb-cta-spectrum {
-            background: linear-gradient(135deg, #0066D6 0%, #1DC4DF 100%);
-            color: #FFFFFF;
-            font-weight: 900;
-            font-size: 14px;
-            padding: 0.58rem 1.25rem;
-            border-radius: 16px;
-            border: 2px solid #004FA8;
-            box-shadow: 0 4px 0 #004FA8;
-            text-decoration: none;
-            transition: transform 0.12s ease, box-shadow 0.12s ease;
-        }
-        .bb-cta-spectrum:hover {
-            filter: brightness(1.05);
-            transform: translateY(-1px);
-        }
-        .bb-cta-spectrum:active {
-            transform: translateY(2px);
-            box-shadow: 0 2px 0 #004FA8;
-        }
-
-        /* Hero Grid */
         .bb-hero {
             max-width: 1200px;
             margin: 0 auto;
@@ -163,7 +130,6 @@
             }
         }
 
-        /* Portal Card */
         .bb-card {
             position: relative;
             overflow: hidden;
@@ -424,7 +390,6 @@
         .bb-panel { display: none; width: 100%; }
         .bb-panel.active { display: block; }
 
-        /* Sections & Interactive Curriculum */
         .bb-section {
             max-width: 1200px;
             margin: 0 auto;
@@ -498,9 +463,7 @@
 <body class="theme-student">
     @php $activeTab = old('active_tab', session('active_tab', 'login')); @endphp
 
-    {{-- =====================================================================
-         TOP SPECTRUM BAR & NAVIGATION
-         ===================================================================== --}}
+    {{-- TOP SPECTRUM BAR & NAVIGATION --}}
     <header class="bb-nav">
         <div class="bb-spectrum-bar"></div>
         <div class="bb-nav-inner">
@@ -514,11 +477,8 @@
         </div>
     </header>
 
-    {{-- =====================================================================
-         HERO SECTION
-         ===================================================================== --}}
+    {{-- HERO SECTION --}}
     <section class="bb-hero">
-        {{-- Left Column: Student-Friendly & Professional Value Pitch --}}
         <div style="display:flex;flex-direction:column;gap:1.35rem;">
             <div style="display:inline-flex;align-items:center;gap:8px;align-self:flex-start;background:#FFFFFF;border:2.5px solid #99E2F5;color:#0066D6;font-size:12.5px;font-weight:900;padding:6px 15px;border-radius:999px;box-shadow:0 4px 0 #D4F1FC;">
                 <span>🎓</span>
@@ -530,16 +490,16 @@
             </h1>
 
             <p style="font-size:17px;font-weight:700;color:#4A688A;line-height:1.6;max-width:560px;">
-                BrainBalance pairs structured Grade 1–6 Math and English modules with smart adaptive quizzes, an AI Study Buddy, and quiz-scoped fastest-time medals stored inside every student’s Treasure Chest.
+                BrainBalance pairs structured Grade 1–6 Math and English modules with smart adaptive quizzes, an AI Study Buddy, and quiz-scoped podium &amp; fastest-time medals stored inside every student’s Treasure Chest.
             </p>
 
-            {{-- Visual Preview Strip Matched to Blue, Lime & Orange --}}
+            {{-- Visual Preview Strip --}}
             <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(165px, 1fr));gap:0.85rem;margin-top:0.25rem;">
                 <div class="card-tactile" style="padding:1rem;display:flex;align-items:center;gap:0.75rem;border-color:#93C5FD !important;">
-                    <img src="{{ asset('images/1stplace.png') }}" alt="Perfect Score Medal" style="width:46px;height:46px;object-fit:contain;flex-shrink:0;">
+                    <img src="{{ asset('images/1stplace.png') }}" alt="1st Place Medal" style="width:46px;height:46px;object-fit:contain;flex-shrink:0;">
                     <div>
-                        <div style="font-size:14px;font-weight:900;color:#0066D6;">Mastery Ribbons</div>
-                        <div style="font-size:12px;font-weight:700;color:#5A7696;">Score &amp; speed awards</div>
+                        <div style="font-size:14px;font-weight:900;color:#0066D6;">Podium Medals</div>
+                        <div style="font-size:12px;font-weight:700;color:#5A7696;">1st, 2nd &amp; 3rd Place</div>
                     </div>
                 </div>
 
@@ -547,7 +507,7 @@
                     <img src="{{ asset('images/fastestbadge.png') }}" alt="Fastest Time Badge" style="width:46px;height:46px;object-fit:contain;flex-shrink:0;">
                     <div>
                         <div style="font-size:14px;font-weight:900;color:#4FA30D;">Speed Records</div>
-                        <div style="font-size:12px;font-weight:700;color:#5A7696;">Beat your best time</div>
+                        <div style="font-size:12px;font-weight:700;color:#5A7696;">Fastest valid time</div>
                     </div>
                 </div>
 
@@ -728,13 +688,8 @@
         </div>
     </section>
 
-    {{-- =====================================================================
-         3-PILLAR FEATURES SECTION (Blue, Lime & Orange Pillars)
-         ===================================================================== --}}
+    {{-- 3-PILLAR FEATURES SECTION --}}
     <section id="features" class="bb-section">
-        <div style="text-align:center;max-width:660px;margin:0 auto 2.5rem;">
-        </div>
-
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));gap:1.5rem;">
             <div class="card-tactile" style="padding:1.75rem;border-color:#93C5FD !important;">
                 <div style="width:54px;height:54px;border-radius:16px;background:linear-gradient(135deg, #E0F2FE 0%, #CFFAFE 100%);border:3px solid #1DC4DF;display:flex;align-items:center;justify-content:center;font-size:26px;margin-bottom:1rem;">
@@ -760,17 +715,15 @@
                 <div style="width:54px;height:54px;border-radius:16px;background:#FFF7ED;border:3px solid #FF8400;display:flex;align-items:center;justify-content:center;font-size:26px;margin-bottom:1rem;">
                     ⚡
                 </div>
-                <h3 class="font-display" style="font-size:21px;color:#D96B00;margin-bottom:6px;">Fastest-Time Medal Box</h3>
+                <h3 class="font-display" style="font-size:21px;color:#D96B00;margin-bottom:6px;">Podium &amp; Speed Medals</h3>
                 <p style="font-size:14.5px;font-weight:700;color:#4A688A;line-height:1.55;">
-                    Every quiz tracks accuracy and completion speed, unlocking ribbons inside your Treasure Chest without stressful public leaderboards.
+                    Every quiz awards 1st, 2nd, and 3rd Place medals plus the "You're Fast!" speed badge inside your personal Treasure Chest.
                 </p>
             </div>
         </div>
     </section>
 
-    {{-- =====================================================================
-         INTERACTIVE GRADE 1–6 CURRICULUM & MINI-QUEST PREVIEW
-         ===================================================================== --}}
+    {{-- INTERACTIVE GRADE 1–6 CURRICULUM & MINI-QUEST PREVIEW --}}
     <section id="curriculum" class="bb-section" style="padding-top:1rem;">
         <div class="card-tactile" style="padding:2.25rem 1.75rem;border-color:#99E2F5 !important;">
             <div style="text-align:center;max-width:650px;margin:0 auto 1.75rem;">
@@ -845,13 +798,10 @@
         </div>
     </section>
 
-    {{-- =====================================================================
-         TREASURE CHEST & MEDAL SHOWCASE (Warm Orange + Cyan + Lime Harmony)
-         ===================================================================== --}}
+    {{-- TREASURE CHEST & MEDAL SHOWCASE --}}
     <section id="rewards" class="bb-section" style="padding-top:1rem;padding-bottom:4.5rem;">
         <div class="card-tactile" style="background:linear-gradient(135deg, #FFF5E6 0%, #FFE8CC 42%, #E0F7FC 100%) !important;border-color:#FF8400 !important;box-shadow:0 10px 0 #FED7AA !important;padding:2.5rem 2rem;">
             <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(290px, 1fr));gap:2rem;align-items:center;">
-                {{-- Interactive Treasure Chest --}}
                 <div style="text-align:center;">
                     <div style="display:inline-block;cursor:pointer;" onclick="toggleTreasureChest()">
                         <img id="landing-chest-img"
@@ -867,45 +817,44 @@
                         </button>
                     </div>
                     <p id="chest-status-text" style="font-size:13.5px;font-weight:800;color:#9A3412;margin-top:0.65rem;">
-                        Click the chest to peek at the ribbons waiting inside!
+                        Click the chest to peek at the medals waiting inside!
                     </p>
                 </div>
 
-                {{-- All 4 Medal Badges Showcase --}}
                 <div>
                     <span style="display:inline-flex;align-items:center;gap:6px;background:#FFFFFF;border:2px solid #FF8400;color:#C2410C;font-size:12px;font-weight:900;padding:4px 14px;border-radius:999px;margin-bottom:10px;">
                         🏅 QUIZ-SCOPED REWARD SYSTEM
                     </span>
                     <h2 class="font-display" style="font-size:clamp(26px, 3.5vw, 36px);color:#0D2B4E;line-height:1.15;margin-bottom:0.75rem;">
-                        Collect Ribbons in Your Personal Medal Box
+                        Collect Medals in Your Personal Medal Box
                     </h2>
                     <p style="font-size:15px;font-weight:700;color:#475569;line-height:1.55;margin-bottom:1.35rem;">
-                        Students unlock ribbons for accuracy, completion, and setting personal fastest-time records on every quiz.
+                        Every quiz awards 1st, 2nd, and 3rd Place medals for top scores plus the "You're Fast!" badge for the quickest valid time.
                     </p>
 
                     <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(120px, 1fr));gap:0.75rem;">
                         <div style="background:#FFFFFF;border:3px solid #38BDF8;border-radius:20px;padding:0.85rem 0.5rem;text-align:center;box-shadow:0 5px 0 #BAE6FD;">
-                            <img src="{{ asset('images/1stplace.png') }}" alt="Perfect Score Medal" style="width:72px;height:72px;object-fit:contain;margin:0 auto 6px;">
-                            <div style="font-size:13px;font-weight:900;color:#0066D6;">Perfect Score!</div>
-                            <div style="font-size:11px;font-weight:700;color:#5A7696;">100% Accuracy</div>
+                            <img src="{{ asset('images/1stplace.png') }}" alt="1st Place Medal" style="width:72px;height:72px;object-fit:contain;margin:0 auto 6px;">
+                            <div style="font-size:13px;font-weight:900;color:#0066D6;">1st Place Medal</div>
+                            <div style="font-size:11px;font-weight:700;color:#5A7696;">Highest Score</div>
+                        </div>
+
+                        <div style="background:#FFFFFF;border:3px solid #FF8400;border-radius:20px;padding:0.85rem 0.5rem;text-align:center;box-shadow:0 5px 0 #FED7AA;">
+                            <img src="{{ asset('images/2ndplace.png') }}" alt="2nd Place Medal" style="width:72px;height:72px;object-fit:contain;margin:0 auto 6px;">
+                            <div style="font-size:13px;font-weight:900;color:#D96B00;">2nd Place Medal</div>
+                            <div style="font-size:11px;font-weight:700;color:#5A7696;">2nd Highest Score</div>
+                        </div>
+
+                        <div style="background:#FFFFFF;border:3px solid #9B5DE5;border-radius:20px;padding:0.85rem 0.5rem;text-align:center;box-shadow:0 5px 0 #E7C6FA;">
+                            <img src="{{ asset('images/3rdplace.png') }}" alt="3rd Place Medal" style="width:72px;height:72px;object-fit:contain;margin:0 auto 6px;">
+                            <div style="font-size:13px;font-weight:900;color:#6B3788;">3rd Place Medal</div>
+                            <div style="font-size:11px;font-weight:700;color:#5A7696;">3rd Highest Score</div>
                         </div>
 
                         <div style="background:#FFFFFF;border:3px solid #68CC18;border-radius:20px;padding:0.85rem 0.5rem;text-align:center;box-shadow:0 5px 0 #D9F99D;">
                             <img src="{{ asset('images/fastestbadge.png') }}" alt="You're Fast Medal" style="width:72px;height:72px;object-fit:contain;margin:0 auto 6px;">
                             <div style="font-size:13px;font-weight:900;color:#4FA30D;">You're Fast!</div>
-                            <div style="font-size:11px;font-weight:700;color:#5A7696;">Fastest Time</div>
-                        </div>
-
-                        <div style="background:#FFFFFF;border:3px solid #FF8400;border-radius:20px;padding:0.85rem 0.5rem;text-align:center;box-shadow:0 5px 0 #FED7AA;">
-                            <img src="{{ asset('images/2ndplace.png') }}" alt="Nice Try Medal" style="width:72px;height:72px;object-fit:contain;margin:0 auto 6px;">
-                            <div style="font-size:13px;font-weight:900;color:#D96B00;">Nice Try!</div>
-                            <div style="font-size:11px;font-weight:700;color:#5A7696;">Keep Practicing</div>
-                        </div>
-
-                        <div style="background:#FFFFFF;border:3px solid #9B5DE5;border-radius:20px;padding:0.85rem 0.5rem;text-align:center;box-shadow:0 5px 0 #E7C6FA;">
-                            <img src="{{ asset('images/3rdplace.png') }}" alt="Great Work Medal" style="width:72px;height:72px;object-fit:contain;margin:0 auto 6px;">
-                            <div style="font-size:13px;font-weight:900;color:#6B3788;">Great Work!</div>
-                            <div style="font-size:11px;font-weight:700;color:#5A7696;">Quest Completed</div>
+                            <div style="font-size:11px;font-weight:700;color:#5A7696;">Fastest Valid Time</div>
                         </div>
                     </div>
                 </div>
@@ -913,9 +862,7 @@
         </div>
     </section>
 
-    {{-- =====================================================================
-         FOOTER
-         ===================================================================== --}}
+    {{-- FOOTER --}}
     <footer style="background:#FFFFFF;border-top:3px solid #B8E2F8;padding:2rem 1.25rem 0;text-align:center;">
         <div style="max-width:1200px;margin:0 auto;display:flex;flex-direction:column;align-items:center;gap:0.75rem;padding-bottom:1.75rem;">
             <x-brand-logo :href="url('/')" :size="40" />
@@ -1118,11 +1065,11 @@
             if (chestIsOpen) {
                 img.src = img.dataset.open;
                 btn.textContent = '🔒 Close Treasure Chest';
-                status.textContent = '🎉 Unlocked! Complete quizzes to fill your chest with ribbons!';
+                status.textContent = '🎉 Unlocked! Complete quizzes to fill your chest with medals!';
             } else {
                 img.src = img.dataset.closed;
                 btn.textContent = '✨ Tap to Open Treasure Chest!';
-                status.textContent = 'Click the chest to peek at the ribbons waiting inside!';
+                status.textContent = 'Click the chest to peek at the medals waiting inside!';
             }
         }
 

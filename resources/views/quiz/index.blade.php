@@ -5,9 +5,6 @@
 
 @push('styles')
 <style>
-    /* =========================================================
-       HERO HEADER & FILTER BAR
-    ========================================================= */
     .quiz-workspace-hero {
         background: #FFFFFF;
         border: 3px solid #B8E2F8;
@@ -70,8 +67,20 @@
         transform: translateY(2px);
         box-shadow: 0 2px 0 #004FA8;
     }
+    .btn-hero-disabled {
+        background: #F1F5F9;
+        color: #64748B;
+        border: 2.5px solid #CBD5E1;
+        border-radius: 16px;
+        padding: 12px 20px;
+        font-size: 13px;
+        font-weight: 900;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        cursor: not-allowed;
+    }
 
-    /* Filter & Search Toolbar */
     .quiz-toolbar {
         display: flex;
         justify-content: space-between;
@@ -123,9 +132,6 @@
         border-color: #0066D6;
     }
 
-    /* =========================================================
-       STRICT 3-COLUMN WIDE CARD GRID
-    ========================================================= */
     .quiz-cards-grid {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -265,9 +271,6 @@
         white-space: nowrap;
     }
 
-    /* =========================================================
-       UNIFORM SINGLE-ROW TACTILE CARD BUTTONS
-    ========================================================= */
     .quiz-card-actions {
         display: flex;
         align-items: center;
@@ -386,6 +389,30 @@
         ? $quizzes->getCollection()
         : collect($quizzes);
 
+    // Check if teacher/admin has at least one classroom before allowing quiz creation
+    $teacherHasClasses = true;
+    if (!$isStudent) {
+        if (isset($classes)) {
+            $teacherHasClasses = count($classes) > 0;
+        } elseif (method_exists(Auth::user(), 'classes')) {
+            $teacherHasClasses = Auth::user()->classes()->exists();
+        } elseif (method_exists(Auth::user(), 'classrooms')) {
+            $teacherHasClasses = Auth::user()->classrooms()->exists();
+        } elseif (class_exists(\App\Models\Classroom::class)) {
+            $teacherHasClasses = \App\Models\Classroom::where('teacher_id', Auth::id())->exists();
+        }
+    }
+
+    // Batch-load student attempts in 1 query (prevents N+1 queries inside the card loop)
+    $attemptsByQuizId = collect();
+    if ($isStudent && $quizCollection->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasTable('quiz_attempts')) {
+        $attemptsByQuizId = \App\Models\QuizAttempt::where('student_id', Auth::id())
+            ->whereIn('quiz_id', $quizCollection->pluck('id')->all())
+            ->orderByDesc('created_at')
+            ->get()
+            ->groupBy('quiz_id');
+    }
+
     $publishedCount = $quizCollection->filter(fn ($q) => method_exists($q, 'isPublished') ? $q->isPublished() : !is_null($q->published_at))->count();
     $draftCount = $quizCollection->count() - $publishedCount;
 
@@ -421,12 +448,29 @@
                 📜 My Quiz History
             </a>
         @elseif(!$isStudent)
-            <a href="{{ route('quiz.create') }}" class="btn-hero-create">
-                <span>+</span> Create Quiz
-            </a>
+            @if($teacherHasClasses)
+                <a href="{{ route('quiz.create') }}" class="btn-hero-create">
+                    <span>+</span> Create Quiz
+                </a>
+            @else
+                <span class="btn-hero-disabled" title="Create a classroom first before creating a quiz">
+                    🔒 Create a Class First
+                </span>
+            @endif
         @endif
     </div>
 </div>
+
+@if(!$isStudent && !$teacherHasClasses)
+    <div class="mb-5 p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 flex flex-wrap items-center justify-between gap-3">
+        <div class="text-xs sm:text-sm font-extrabold text-amber-900">
+            🏫 You need at least one active classroom before you can create quizzes.
+        </div>
+        <a href="{{ route('dashboard') }}" class="btn-q-publish" style="flex: initial; padding: 0 16px;">
+            + Go to Dashboard to Create Class
+        </a>
+    </div>
+@endif
 
 <!-- FILTER TABS & SEARCH BAR -->
 @if($quizCollection->isNotEmpty())
@@ -456,19 +500,27 @@
 <!-- 3-COLUMN QUIZ CARDS GRID -->
 @if($quizCollection->isEmpty())
     <div style="background: #FFFFFF; border: 3px dashed #B8E2F8; border-radius: 26px; padding: 48px 24px; text-align: center;">
-        <div style="font-size: 48px; margin-bottom: 10px;">{{ $isStudent ? '🧭' : '' }}</div>
+        <div style="font-size: 48px; margin-bottom: 10px;">{{ $isStudent ? '🧭' : '📝' }}</div>
         <h3 class="font-display" style="font-size: 20px; font-weight: 700; color: #0D2B4E; margin-bottom: 6px;">
             {{ $isStudent ? 'No quiz quests available right now' : 'No quizzes created yet' }}
         </h3>
         <p style="font-size: 13.5px; font-weight: 700; color: #5A7696; margin-bottom: 18px;">
             {{ $isStudent
                 ? 'Join a class or check back once your teacher publishes a new quiz!'
-                : 'Click the button below to build a quiz manually or generate questions with Groq AI.' }}
+                : ($teacherHasClasses
+                    ? 'Click the button below to build a quiz manually or generate questions with Groq AI.'
+                    : 'Create your first classroom on the Dashboard before creating quizzes.') }}
         </p>
         @if(!$isStudent)
-            <a href="{{ route('quiz.create') }}" class="btn-hero-create">
-                + Create Your First Quiz
-            </a>
+            @if($teacherHasClasses)
+                <a href="{{ route('quiz.create') }}" class="btn-hero-create">
+                    + Create Your First Quiz
+                </a>
+            @else
+                <a href="{{ route('dashboard') }}" class="btn-hero-create">
+                    🏫 Create a Class First
+                </a>
+            @endif
         @endif
     </div>
 @else
@@ -481,6 +533,7 @@
 
                 $qCount = $quiz->questions_count ?? $quiz->questions->count();
                 $className = $quiz->classroom->name ?? 'General Class';
+                $isSpecialExam = !empty($quiz->target_student_ids);
 
                 $distinctTypes = $quiz->questions
                     ->map(fn ($q) => strtolower((string) ($q->question_type ?? $q->type ?? 'multiple_choice')))
@@ -491,13 +544,12 @@
                     $distinctTypes = collect(['multiple_choice']);
                 }
 
-                // Student-specific attempt stats
                 $studentAttempts = $isStudent
-                    ? \App\Models\QuizAttempt::where('quiz_id', $quiz->id)->where('student_id', Auth::id())->get()
+                    ? $attemptsByQuizId->get($quiz->id, collect())
                     : collect();
                 $attemptCount = $studentAttempts->count();
                 $bestScore = $studentAttempts->max('score');
-                $latestAttempt = $studentAttempts->sortByDesc('created_at')->first();
+                $latestAttempt = $studentAttempts->first();
                 $isClosed = $isStudent && $quiz->max_attempts && $attemptCount >= $quiz->max_attempts;
             @endphp
 
@@ -506,10 +558,12 @@
                  data-search="{{ strtolower($quiz->title . ' ' . $className . ' ' . ($quiz->subject ?? '')) }}">
 
                 <div>
-                    <!-- Top Row: Subject + Status + Date -->
                     <div class="quiz-card-top">
                         <div class="quiz-top-badges">
                             <span class="subject-chip">{{ strtoupper($quiz->subject ?? 'General') }}</span>
+                            @if($isSpecialExam)
+                                <span class="status-chip-draft">🌟 Special Exam</span>
+                            @endif
                             @if(!$isStudent)
                                 @if($isPublished)
                                     <span class="status-chip-live">🟢 Published</span>
@@ -525,16 +579,13 @@
                         </span>
                     </div>
 
-                    <!-- Quiz Title -->
                     <h3 class="quiz-card-title">{{ $quiz->title }}</h3>
 
-                    <!-- Class Name -->
                     <div class="quiz-class-line">
                         <span>🏫</span>
                         <span>{{ $className }}</span>
                     </div>
 
-                    <!-- Questions & Attempts Metadata -->
                     <div class="quiz-meta-row">
                         <span>❓ {{ $qCount }} {{ Str::plural('Question', $qCount) }}</span>
                         <span>
@@ -544,7 +595,6 @@
                         </span>
                     </div>
 
-                    <!-- Question Type Pills -->
                     <div class="quiz-types-row">
                         @foreach($distinctTypes as $tKey)
                             <span class="qtype-mini-pill">
@@ -554,20 +604,18 @@
                     </div>
                 </div>
 
-                <!-- Card Action Buttons (Uniform Single Row) -->
                 <div class="quiz-card-actions">
                     @if($isStudent)
-                        @if($latestAttempt && \Illuminate\Support\Facades\Route::has('quiz.review'))
-                            <a href="{{ route('quiz.review', $latestAttempt->id) }}" class="btn-q-details">
-                                📊 Review
-                            </a>
-                        @endif
-
                         @if($isClosed)
-                            <span class="btn-q-details" style="background: #F1F5F9; border-color: #CBD5E1; color: #64748B; box-shadow: none; cursor: default;">
-                                🔒 Completed
-                            </span>
+                            <a href="{{ route('quiz.show', $quiz->id) }}" class="btn-q-details">
+                                📊 View Attempts
+                            </a>
                         @else
+                            @if($latestAttempt && \Illuminate\Support\Facades\Route::has('quiz.review'))
+                                <a href="{{ route('quiz.review', $latestAttempt->id) }}" class="btn-q-details">
+                                    📊 Review
+                                </a>
+                            @endif
                             <a href="{{ route('quiz.show', $quiz->id) }}" class="btn-q-play">
                                 🚀 Play Quest
                             </a>

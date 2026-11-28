@@ -20,9 +20,7 @@
         --bb-spectrum: linear-gradient(90deg, #0066D6 0%, #1DC4DF 33%, #68CC18 68%, #FF8400 100%);
     }
 
-    .bb-builder-page {
-        position: relative;
-    }
+    .bb-builder-page { position: relative; }
 
     .bb-spectrum-strip {
         height: 6px;
@@ -30,7 +28,6 @@
         background: var(--bb-spectrum);
     }
 
-    /* Hero / Header Banner matching Landing Page & Dashboard */
     .bb-hero-banner {
         background: #FFFFFF;
         border: 3px solid var(--bb-border);
@@ -53,28 +50,6 @@
         gap: 16px;
     }
 
-    .bb-hero-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 13px;
-        border-radius: 9999px;
-        background: #EBF5FF;
-        border: 2px solid #93C5FD;
-        color: var(--bb-blue);
-        font-size: 11px;
-        font-weight: 900;
-        text-transform: uppercase;
-        letter-spacing: 0.6px;
-        margin-bottom: 6px;
-    }
-
-    .bb-hero-pill.draft-pill {
-        background: #FFF7ED;
-        border-color: #FDBA74;
-        color: #C2410C;
-    }
-
     .autosave-badge {
         display: inline-flex;
         align-items: center;
@@ -86,45 +61,21 @@
         border: 2px solid #BAE6FD;
         background: #F0F9FF;
         color: #0369A1;
-        margin-bottom: 6px;
         transition: all 0.2s ease;
     }
-
-    .autosave-badge.saving {
-        border-color: #93C5FD;
-        background: #EBF5FF;
-        color: #0066D6;
-    }
-
-    .autosave-badge.saved {
-        border-color: #86EFAC;
-        background: #F0FDF4;
-        color: #15803D;
-    }
-
-    .autosave-badge.dirty {
-        border-color: #FDE047;
-        background: #FEFCE8;
-        color: #854D0E;
-    }
-
-    .autosave-badge.error {
-        border-color: #FECACA;
-        background: #FEF2F2;
-        color: #DC2626;
-    }
+    .autosave-badge.saving { border-color: #93C5FD; background: #EBF5FF; color: #0066D6; }
+    .autosave-badge.saved { border-color: #86EFAC; background: #F0FDF4; color: #15803D; }
+    .autosave-badge.dirty { border-color: #FDE047; background: #FEFCE8; color: #854D0E; }
+    .autosave-badge.error { border-color: #FECACA; background: #FEF2F2; color: #DC2626; }
 
     .create-quiz-wrapper {
         display: grid;
-        grid-template-columns: 1fr 320px;
+        grid-template-columns: 1fr 310px;
         gap: 24px;
         align-items: start;
     }
-
     @media (max-width: 992px) {
-        .create-quiz-wrapper {
-            grid-template-columns: 1fr;
-        }
+        .create-quiz-wrapper { grid-template-columns: 1fr; }
     }
 
     .card-box {
@@ -135,9 +86,7 @@
         overflow: hidden;
     }
 
-    .card-box-body {
-        padding: 26px;
-    }
+    .card-box-body { padding: 26px; }
 
     .class-banner {
         background: linear-gradient(135deg, #EBF5FF 0%, #F5FAFF 100%);
@@ -176,11 +125,13 @@
         grid-template-columns: repeat(2, 1fr);
         gap: 16px;
     }
-
-    @media (max-width: 640px) {
-        .form-grid-2 {
-            grid-template-columns: 1fr;
-        }
+    .form-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+    }
+    @media (max-width: 768px) {
+        .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
     }
 
     .form-group {
@@ -227,11 +178,7 @@
         cursor: pointer;
         transition: border-color 0.18s ease, transform 0.18s ease;
     }
-
-    .file-dropzone:hover {
-        border-color: var(--bb-blue);
-        transform: translateY(-1px);
-    }
+    .file-dropzone:hover { border-color: var(--bb-blue); transform: translateY(-1px); }
 
     .error-banner {
         background: #FEF2F2;
@@ -257,7 +204,6 @@
         box-shadow: 0 4px 0 #FED7AA;
     }
 
-    /* Tactile 3D Push Buttons matching Landing Page & Dashboard */
     .btn-submit {
         background: linear-gradient(135deg, #0066D6 0%, #1DC4DF 100%);
         color: #FFFFFF;
@@ -274,34 +220,16 @@
         box-shadow: 0 5px 0 var(--bb-blue-deep);
         transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
     }
-
-    .btn-submit:hover {
-        filter: brightness(1.04);
-        transform: translateY(-2px);
-    }
-
-    .btn-submit:active {
-        transform: translateY(3px);
-        box-shadow: 0 2px 0 var(--bb-blue-deep);
-    }
-
-    .btn-submit:disabled {
-        background: #CBD5E1;
-        border-color: #94A3B8;
-        cursor: not-allowed;
-        box-shadow: none;
-        transform: none;
-    }
+    .btn-submit:hover { filter: brightness(1.04); transform: translateY(-2px); }
+    .btn-submit:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--bb-blue-deep); }
+    .btn-submit:disabled { background: #CBD5E1; border-color: #94A3B8; cursor: not-allowed; box-shadow: none; transform: none; }
 
     .btn-publish-green {
         background: linear-gradient(135deg, #68CC18 0%, #52B00E 100%);
         border-color: var(--bb-green-deep);
         box-shadow: 0 5px 0 var(--bb-green-deep);
     }
-
-    .btn-publish-green:active {
-        box-shadow: 0 2px 0 var(--bb-green-deep);
-    }
+    .btn-publish-green:active { box-shadow: 0 2px 0 var(--bb-green-deep); }
 
     .btn-draft-tactile {
         background: #FFFFFF;
@@ -319,16 +247,8 @@
         box-shadow: 0 5px 0 #BFDBFE;
         transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
     }
-
-    .btn-draft-tactile:hover {
-        background: #EBF5FF;
-        transform: translateY(-2px);
-    }
-
-    .btn-draft-tactile:active {
-        transform: translateY(3px);
-        box-shadow: 0 2px 0 #BFDBFE;
-    }
+    .btn-draft-tactile:hover { background: #EBF5FF; transform: translateY(-2px); }
+    .btn-draft-tactile:active { transform: translateY(3px); box-shadow: 0 2px 0 #BFDBFE; }
 
     .btn-ai-cyan {
         background: linear-gradient(135deg, #0066D6 0%, #1DC4DF 100%);
@@ -346,15 +266,8 @@
         box-shadow: 0 4px 0 var(--bb-blue-deep);
         transition: transform 0.12s ease, box-shadow 0.12s ease;
     }
-
-    .btn-ai-cyan:hover {
-        transform: translateY(-2px);
-    }
-
-    .btn-ai-cyan:active {
-        transform: translateY(2px);
-        box-shadow: 0 2px 0 var(--bb-blue-deep);
-    }
+    .btn-ai-cyan:hover { transform: translateY(-2px); }
+    .btn-ai-cyan:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--bb-blue-deep); }
 
     .btn-bank-orange {
         background: linear-gradient(135deg, #FF8400 0%, #FFA31A 100%);
@@ -372,15 +285,8 @@
         box-shadow: 0 4px 0 var(--bb-orange-deep);
         transition: transform 0.12s ease, box-shadow 0.12s ease;
     }
-
-    .btn-bank-orange:hover {
-        transform: translateY(-2px);
-    }
-
-    .btn-bank-orange:active {
-        transform: translateY(2px);
-        box-shadow: 0 2px 0 var(--bb-orange-deep);
-    }
+    .btn-bank-orange:hover { transform: translateY(-2px); }
+    .btn-bank-orange:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--bb-orange-deep); }
 
     .btn-back-tactile {
         background: #FFFFFF;
@@ -396,12 +302,7 @@
         box-shadow: 0 4px 0 var(--bb-border);
         transition: transform 0.12s ease, border-color 0.12s ease;
     }
-
-    .btn-back-tactile:hover {
-        border-color: var(--bb-blue);
-        color: var(--bb-blue);
-        transform: translateY(-2px);
-    }
+    .btn-back-tactile:hover { border-color: var(--bb-blue); color: var(--bb-blue); transform: translateY(-2px); }
 
     .type-pill-btn {
         padding: 7px 12px;
@@ -418,13 +319,7 @@
         gap: 5px;
         box-shadow: 0 3px 0 #E0EEFF;
     }
-
-    .type-pill-btn:hover {
-        border-color: var(--bb-cyan);
-        color: var(--bb-blue);
-        transform: translateY(-1px);
-    }
-
+    .type-pill-btn:hover { border-color: var(--bb-cyan); color: var(--bb-blue); transform: translateY(-1px); }
     .type-pill-btn.active {
         background: linear-gradient(135deg, #0066D6 0%, #1DC4DF 100%);
         border-color: var(--bb-blue-deep);
@@ -442,10 +337,7 @@
         box-shadow: 0 6px 0 var(--bb-border);
         transition: border-color 0.18s ease;
     }
-
-    .question-card:focus-within {
-        border-color: #60A5FA;
-    }
+    .question-card:focus-within { border-color: #60A5FA; }
 
     .btn-remove-question {
         background: #FEF2F2;
@@ -458,12 +350,8 @@
         cursor: pointer;
         box-shadow: 0 2px 0 #FECACA;
     }
+    .btn-remove-question:hover { background: #FEE2E2; }
 
-    .btn-remove-question:hover {
-        background: #FEE2E2;
-    }
-
-    /* Dashboard-style Guide Sidebar Card */
     .sidebar-card {
         background: #FFFFFF;
         color: var(--bb-ink);
@@ -504,28 +392,10 @@
         padding: 12px 14px;
         border-radius: 16px;
     }
+    .sidebar-item.accent-blue { background: #EBF5FF; border-color: #93C5FD; }
+    .sidebar-item.accent-orange { background: #FFF7ED; border-color: #FED7AA; }
+    .sidebar-item.accent-green { background: #F4FCEB; border-color: #BEF264; }
 
-    .sidebar-item.accent-blue {
-        background: #EBF5FF;
-        border-color: #93C5FD;
-    }
-
-    .sidebar-item.accent-orange {
-        background: #FFF7ED;
-        border-color: #FED7AA;
-    }
-
-    .sidebar-item.accent-green {
-        background: #F4FCEB;
-        border-color: #BEF264;
-    }
-
-    .sidebar-item.accent-amber {
-        background: #FEFCE8;
-        border-color: #FDE047;
-    }
-
-    /* Slide-over Drawers (Question Bank & AI Generator share identical formatting) */
     .bank-overlay {
         position: fixed;
         inset: 0;
@@ -535,10 +405,7 @@
         display: none;
         justify-content: flex-end;
     }
-
-    .bank-overlay.open {
-        display: flex;
-    }
+    .bank-overlay.open { display: flex; }
 
     .bank-drawer {
         width: 100%;
@@ -567,12 +434,7 @@
         justify-content: center;
         transition: all 0.12s ease;
     }
-
-    .ai-stepper-btn:hover {
-        border-color: var(--bb-blue);
-        color: var(--bb-blue);
-        background: #EBF5FF;
-    }
+    .ai-stepper-btn:hover { border-color: var(--bb-blue); color: var(--bb-blue); background: #EBF5FF; }
 </style>
 @endpush
 
@@ -581,6 +443,10 @@
     $isEditing = isset($editingQuiz) && $editingQuiz;
     $bankTotalQuestions = collect($questionBank ?? [])->sum(fn ($q) => count($q['questions'] ?? []));
     $publishedModulesCount = collect($classModules ?? [])->count();
+
+    $selectedGradeLevel = old('grade_level', $grade_level ?? ($editingQuiz->grade_level ?? 'Grade 3'));
+    $existingTargets = old('target_student_ids', $isEditing ? ($editingQuiz->target_student_ids ?? []) : []);
+    $initialAssignMode = old('assign_mode', !empty($existingTargets) ? 'selected' : 'all');
 
     $defaultPublishedAt = old(
         'published_at',
@@ -603,21 +469,26 @@
 
 <div class="bb-builder-page">
 
-    {{-- Top Hero Banner matching Landing Page & Teacher Dashboard --}}
+    {{-- Top Hero Banner --}}
     <div class="bb-hero-banner">
         <div class="bb-spectrum-strip"></div>
         <div class="bb-hero-inner">
             <div>
+                <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                    <span id="autoSaveStatusBadge" class="autosave-badge">
+                        <span id="autoSaveStatusText">{{ $isEditing ? '💾 Editing saved draft' : '✨ Auto-save ready' }}</span>
+                    </span>
+                </div>
                 <h1 id="heroQuizHeading" class="font-display text-2xl sm:text-3xl font-bold text-[#0D2B4E]">
                     {{ $isEditing ? 'Edit Quiz: ' . ($editingQuiz->title ?? 'Untitled Draft') : 'Create New Quiz' }}
                 </h1>
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 <button type="button" onclick="openAiGenerator()" class="btn-ai-cyan">
-                    <span>Generate Questions using AI</span>
+                    <span>🤖 Generate with AI</span>
                 </button>
                 <button type="button" onclick="openQuestionBank()" class="btn-bank-orange">
-                    <span> Import From Question Bank</span>
+                    <span>🏦 Question Bank</span>
                     <span class="px-2.5 py-0.5 rounded-full bg-white text-[#D96B00] text-xs font-black">{{ $bankTotalQuestions }}</span>
                 </button>
                 <a href="{{ route('quiz.index') }}" id="btnBackToQuizzes" onclick="handleExitToQuizzes(event)" class="btn-back-tactile">
@@ -625,6 +496,10 @@
                 </a>
             </div>
         </div>
+    </div>
+
+    <div id="restoredDraftNotice" class="notice-banner" style="display: none;">
+        🔄 Unsaved draft changes from your previous session were automatically restored.
     </div>
 
     @if (session('info'))
@@ -688,25 +563,36 @@
                     <input type="hidden" name="save_action" id="saveActionInput" value="publish">
 
                     <div class="form-group">
-                        <label class="form-label">Quiz Title</label>
+                        <label class="form-label">Quiz Title *</label>
                         <input type="text"
                                id="quizTitleInput"
                                name="quiz_title"
                                class="form-control"
                                value="{{ old('quiz_title', $quiz_title ?? ($editingQuiz->title ?? ($preselectedModule->title ?? ''))) }}"
-                               placeholder="e.g. Grade 3 Science & Math Quest"
+                               placeholder="e.g. Grade 3 Fractions & Multiplication Quest"
                                required>
                     </div>
 
-                    <div class="form-grid-2">
+                    <div class="form-grid-3">
                         <div class="form-group">
-                            <label class="form-label">Subject</label>
-                            <input type="text"
-                                   id="quizSubjectInput"
-                                   name="subject"
-                                   class="form-control"
-                                   value="{{ old('subject', $subject ?? ($editingQuiz->subject ?? 'General')) }}"
-                                   required>
+                            <label class="form-label">Subject *</label>
+                            <select id="quizSubjectInput" name="subject" class="form-control" required>
+                                @php $currentSubject = old('subject', $subject ?? ($editingQuiz->subject ?? ($selectedClass->subject ?? 'Math'))); @endphp
+                                <option value="Math" {{ strcasecmp($currentSubject, 'Math') === 0 || strcasecmp($currentSubject, 'Mathematics') === 0 ? 'selected' : '' }}>🔢 Math</option>
+                                <option value="English" {{ strcasecmp($currentSubject, 'English') === 0 ? 'selected' : '' }}>📖 English</option>
+                                @if(!in_array(strtolower($currentSubject), ['math', 'mathematics', 'english'], true))
+                                    <option value="{{ $currentSubject }}" selected>{{ $currentSubject }}</option>
+                                @endif
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Elementary Grade Level *</label>
+                            <select id="quizGradeLevelInput" name="grade_level" class="form-control" onchange="syncGradeLevelToAi(this.value)">
+                                @foreach(['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6'] as $gl)
+                                    <option value="{{ $gl }}" {{ $selectedGradeLevel === $gl ? 'selected' : '' }}>🎓 {{ $gl }}</option>
+                                @endforeach
+                            </select>
                         </div>
 
                         <div class="form-group">
@@ -732,6 +618,40 @@
                         </div>
                     </div>
 
+                    {{-- TARGET STUDENT ASSIGNMENT (ALL STUDENTS vs SPECIFIC SPECIAL EXAM) --}}
+                    <div class="p-4 rounded-2xl bg-[#F5FAFF] border-2.5 border-[#C7E0FF] mb-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                            <div>
+                                <span class="form-label text-[#0D2B4E] block">👥 Assign Quiz To</span>
+                                <span class="text-[11px] font-bold text-[#4A688A]">Assign to the entire class or pick specific students for a remedial/special exam.</span>
+                            </div>
+                            <div class="flex gap-2">
+                                <label class="type-pill-btn cursor-pointer" id="assignAllPill">
+                                    <input type="radio" name="assign_mode" value="all" {{ $initialAssignMode === 'all' ? 'checked' : '' }} onchange="handleAssignModeChange('all')" class="accent-[#0066D6]">
+                                    <span>All Class Students</span>
+                                </label>
+                                <label class="type-pill-btn cursor-pointer" id="assignSelectedPill">
+                                    <input type="radio" name="assign_mode" value="selected" {{ $initialAssignMode === 'selected' ? 'checked' : '' }} onchange="handleAssignModeChange('selected')" class="accent-[#FF8400]">
+                                    <span>🎯 Specific Students Only</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="targetStudentsBox" style="{{ $initialAssignMode === 'selected' ? '' : 'display: none;' }}" class="mt-3 pt-3 border-t-2 border-dashed border-[#C7E0FF]">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span class="text-xs font-black text-[#0066D6]">
+                                    Selected: <span id="selectedStudentsCountBadge">0</span> student(s)
+                                </span>
+                                <div class="flex gap-2">
+                                    <button type="button" onclick="toggleAllTargetStudents(true)" class="text-[11px] font-black text-[#0066D6] hover:underline cursor-pointer">Select All</button>
+                                    <span class="text-slate-300">|</span>
+                                    <button type="button" onclick="toggleAllTargetStudents(false)" class="text-[11px] font-black text-[#D96B00] hover:underline cursor-pointer">Clear</button>
+                                </div>
+                            </div>
+                            <div id="targetStudentsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1"></div>
+                        </div>
+                    </div>
+
                     <div class="flex flex-wrap items-center justify-between gap-2 my-5 pt-4 border-t-2 border-dashed border-[#C7E0FF]">
                         <h3 class="font-display text-lg font-bold text-[#0D2B4E]">
                             Quiz Questions (<span id="totalQuestionsBadge" class="text-[#0066D6]">0</span>)
@@ -745,7 +665,6 @@
                             </button>
                         </div>
                     </div>
-                    <br>
 
                     <div id="questionsContainer"></div>
 
@@ -777,12 +696,27 @@
             </div>
         </div>
 
+        {{-- Right Teacher Builder Tips Sidebar --}}
+        <aside class="sidebar-card">
+            <div class="sidebar-header">
+                <h2 class="sidebar-title">💡 Teacher Builder Tips</h2>
+            </div>
+            <div class="sidebar-body">
+                <div class="sidebar-item accent-blue">
+                    <strong>🎓 Grade-Tailored AI:</strong> Choose Grade 1–6 so Groq AI matches vocabulary and math difficulty to your learners.
+                </div>
+                <div class="sidebar-item accent-green">
+                    <strong>⚡ Adaptive Flow:</strong> Include Easy, Medium, and Hard questions—the quiz engine adjusts difficulty dynamically as students answer!
+                </div>
+                <div class="sidebar-item accent-orange">
+                    <strong>🎯 Special Exams:</strong> Use <em>Specific Students Only</em> to assign make-up quizzes or targeted practice to individual learners.
+                </div>
+            </div>
+        </aside>
     </div>
 </div>
 
-{{-- =========================================================================
-     AI QUESTION GENERATOR DRAWER (MATCHES QUESTION BANK FORMATTING)
-     ========================================================================= --}}
+{{-- AI QUESTION GENERATOR DRAWER --}}
 <div id="aiGeneratorOverlay" class="bank-overlay" onclick="if(event.target===this) closeAiGenerator()">
     <div class="bank-drawer">
         <div class="bb-spectrum-strip"></div>
@@ -800,7 +734,6 @@
         </div>
 
         <div class="flex-1 overflow-y-auto p-5 space-y-5">
-            {{-- 1. Source File Selection (Computer Upload OR Published Class Files) --}}
             <div class="bg-white rounded-3xl border-2.5 border-[#C7E0FF] p-4 shadow-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span class="form-label text-[#0D2B4E]">1. Choose Lesson Source File</span>
@@ -814,7 +747,6 @@
                     </div>
                 </div>
 
-                {{-- Source Tab A: Computer Upload --}}
                 <div id="aiSourceComputerPane">
                     <label class="file-dropzone block">
                         <div class="w-11 h-11 mx-auto mb-2 rounded-2xl bg-white border-2 border-[#C7E0FF] shadow-xs flex items-center justify-center text-xl">
@@ -826,15 +758,14 @@
                         <input type="file"
                                id="aiModuleFileInput"
                                onchange="onAiComputerFileSelected(this)"
-                               accept=".pdf,.txt,.md,.docx,.pptx,.jpg,.jpeg,.png,.webp,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm"
+                               accept=".pdf,.txt,.md,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.rtf,.odt,.jpg,.jpeg,.png,.webp,.gif,.mp3,.wav,.m4a,.ogg,.flac,.mp4,.webm,.mov"
                                class="hidden">
                         <div class="text-[11px] font-bold text-[#4A688A]">
-                            Supports PDF, Word (.docx), PowerPoint (.pptx), Images, Audio, and Video (up to 25MB)
+                            Supports PDF, Word, PowerPoint, Spreadsheets, Images, Audio, and Video (up to 25MB)
                         </div>
                     </label>
                 </div>
 
-                {{-- Source Tab B: Published Class Files --}}
                 <div id="aiSourceClassPane" style="display: none;">
                     <input type="text"
                            id="aiModuleSearchInput"
@@ -845,11 +776,10 @@
                 </div>
             </div>
 
-            {{-- 2. Question Type Counts Selector --}}
             <div class="bg-white rounded-3xl border-2.5 border-[#C7E0FF] p-4 shadow-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
-                        <span class="form-label text-[#0D2B4E] block">2. Choose Question Types &amp; Counts</span>
+                        <span class="form-label text-[#0D2B4E] block">2. Choose Question Types, Grade &amp; Counts</span>
                         <span class="text-[11px] font-bold text-[#4A688A]">Set how many questions AI should generate for each type</span>
                     </div>
                     <span class="px-3 py-1 rounded-full bg-[#EBF5FF] border-2 border-[#93C5FD] text-xs font-black text-[#0066D6]">
@@ -860,10 +790,14 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-3" id="aiTypeCountersGrid"></div>
 
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-dashed border-[#C7E0FF]">
-                    <div class="flex items-center gap-2">
-                        <span class="form-label">Difficulty:</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="aiGradeLevelSelect" onchange="syncGradeLevelFromAi(this.value)" class="form-control py-1.5 px-3 text-xs" style="width: auto;">
+                            @foreach(['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6'] as $gl)
+                                <option value="{{ $gl }}" {{ $selectedGradeLevel === $gl ? 'selected' : '' }}>🎓 {{ $gl }}</option>
+                            @endforeach
+                        </select>
                         <select id="aiDifficultySelect" class="form-control py-1.5 px-3 text-xs" style="width: auto;">
-                            <option value="mixed">🎯 Mixed</option>
+                            <option value="mixed">🎯 Mixed Difficulty</option>
                             <option value="easy">🌱 Easy</option>
                             <option value="medium">⚡ Medium</option>
                             <option value="hard">🚀 Hard</option>
@@ -877,7 +811,6 @@
                 <div id="aiErrorBox" class="error-banner mt-3" style="display: none;"></div>
             </div>
 
-            {{-- 3. Generated Questions Preview (Identical card formatting to Question Bank) --}}
             <div id="aiResultsSection" style="display: none;">
                 <div class="flex items-center justify-between gap-2 mb-2.5">
                     <span class="font-display text-base font-bold text-[#0D2B4E]">
@@ -909,9 +842,7 @@
     </div>
 </div>
 
-{{-- =========================================================================
-     PER-QUIZ SEARCHABLE QUESTION BANK DRAWER
-     ========================================================================= --}}
+{{-- PER-QUIZ SEARCHABLE QUESTION BANK DRAWER --}}
 <div id="questionBankOverlay" class="bank-overlay" onclick="if(event.target===this) closeQuestionBank()">
     <div class="bank-drawer">
         <div class="bb-spectrum-strip"></div>
@@ -966,6 +897,8 @@
 <script>
     const QUESTION_BANK = @json($questionBank ?? []);
     const CLASS_MODULES = @json($classModules ?? []);
+    const CLASS_STUDENTS_MAP = @json($classStudentsMap ?? []);
+    const INITIAL_TARGET_STUDENT_IDS = new Set(@json(array_map('intval', (array) $existingTargets)));
     const PRESELECTED_MODULE_ID = @json(isset($preselectedModule) && $preselectedModule ? $preselectedModule->id : null);
     const INITIAL_QUESTIONS = @json($generatedQuestions ?? []);
     const GENERATE_URL = @json(route('quiz.generate'));
@@ -990,7 +923,6 @@
     const selectedBankIds = new Set();
     let activeBankFilter = 'all';
 
-    // AI Generator Drawer State
     let aiSourceMode = PRESELECTED_MODULE_ID ? 'class' : 'computer';
     let selectedClassModuleId = PRESELECTED_MODULE_ID;
     let aiGeneratedPool = [];
@@ -1023,6 +955,104 @@
             .replace(/"/g, '&quot;');
     }
 
+    function syncGradeLevelToAi(val) {
+        const aiSel = document.getElementById('aiGradeLevelSelect');
+        if (aiSel) aiSel.value = val;
+        markDraftDirty();
+    }
+
+    function syncGradeLevelFromAi(val) {
+        const mainSel = document.getElementById('quizGradeLevelInput');
+        if (mainSel) mainSel.value = val;
+        markDraftDirty();
+    }
+
+    /* =========================================================================
+       TARGET STUDENTS (ALL vs SPECIFIC SPECIAL EXAM)
+       ========================================================================= */
+    function handleAssignModeChange(mode) {
+        const box = document.getElementById('targetStudentsBox');
+        const allPill = document.getElementById('assignAllPill');
+        const selPill = document.getElementById('assignSelectedPill');
+
+        if (allPill) allPill.classList.toggle('active', mode === 'all');
+        if (selPill) selPill.classList.toggle('active', mode === 'selected');
+
+        if (box) {
+            box.style.display = mode === 'selected' ? 'block' : 'none';
+        }
+        renderTargetStudentsChecklist();
+        markDraftDirty();
+    }
+
+    function renderTargetStudentsChecklist() {
+        const grid = document.getElementById('targetStudentsGrid');
+        if (!grid) return;
+
+        const classId = document.getElementById('manualClassId')?.value || '';
+        const students = CLASS_STUDENTS_MAP[classId] || [];
+
+        if (!students.length) {
+            grid.innerHTML = `<div class="col-span-2 text-xs font-bold text-[#4A688A] p-3 rounded-xl bg-white border border-dashed border-[#C7E0FF]">No students are enrolled in this class yet.</div>`;
+            updateSelectedStudentsCount();
+            return;
+        }
+
+        grid.innerHTML = students.map(st => {
+            const checked = INITIAL_TARGET_STUDENT_IDS.has(Number(st.id));
+            return `
+                <label class="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border-2 ${checked ? 'border-[#FF8400] bg-[#FFF7ED]' : 'border-[#C7E0FF]'} cursor-pointer">
+                    <input type="checkbox"
+                           name="target_student_ids[]"
+                           value="${st.id}"
+                           ${checked ? 'checked' : ''}
+                           onchange="onTargetStudentCheckboxChange(${st.id}, this.checked)"
+                           class="w-4 h-4 accent-[#FF8400] shrink-0">
+                    <div class="min-w-0">
+                        <div class="text-xs font-black text-[#0D2B4E] truncate">${escapeHtml(st.name)}</div>
+                        <div class="text-[10px] font-bold text-[#4A688A] truncate">${escapeHtml(st.email || '')}</div>
+                    </div>
+                </label>
+            `;
+        }).join('');
+
+        updateSelectedStudentsCount();
+    }
+
+    function onTargetStudentCheckboxChange(studentId, checked) {
+        if (checked) {
+            INITIAL_TARGET_STUDENT_IDS.add(Number(studentId));
+        } else {
+            INITIAL_TARGET_STUDENT_IDS.delete(Number(studentId));
+        }
+        renderTargetStudentsChecklist();
+        markDraftDirty();
+    }
+
+    function toggleAllTargetStudents(selectAll) {
+        const classId = document.getElementById('manualClassId')?.value || '';
+        const students = CLASS_STUDENTS_MAP[classId] || [];
+        students.forEach(st => {
+            if (selectAll) {
+                INITIAL_TARGET_STUDENT_IDS.add(Number(st.id));
+            } else {
+                INITIAL_TARGET_STUDENT_IDS.delete(Number(st.id));
+            }
+        });
+        renderTargetStudentsChecklist();
+        markDraftDirty();
+    }
+
+    function updateSelectedStudentsCount() {
+        const badge = document.getElementById('selectedStudentsCountBadge');
+        if (!badge) return;
+        const checkedBoxes = document.querySelectorAll('#targetStudentsGrid input[type="checkbox"]:checked');
+        badge.textContent = checkedBoxes.length;
+    }
+
+    /* =========================================================================
+       DRAFT AUTO-SAVE & RESTORE
+       ========================================================================= */
     function generateDraftToken() {
         return 'bb_draft_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
     }
@@ -1032,9 +1062,7 @@
             activeDraftToken = generateDraftToken();
         }
         const tokenInput = document.getElementById('draftTokenInput');
-        if (tokenInput) {
-            tokenInput.value = activeDraftToken;
-        }
+        if (tokenInput) tokenInput.value = activeDraftToken;
         return activeDraftToken;
     }
 
@@ -1050,9 +1078,6 @@
         label.textContent = text;
     }
 
-    /* =========================================================================
-       SERIALIZE / RESTORE / AUTO-SAVE DRAFT STATE
-       ========================================================================= */
     function serializeQuestionCard(card) {
         const type = card.dataset.type || 'multiple_choice';
         const rawId = card.querySelector('.q-id-field')?.value || '';
@@ -1121,7 +1146,8 @@
             draftToken: ensureDraftToken(),
             classId: document.getElementById('manualClassId')?.value || '',
             quizTitle: document.getElementById('quizTitleInput')?.value || '',
-            subject: document.getElementById('quizSubjectInput')?.value || 'General',
+            subject: document.getElementById('quizSubjectInput')?.value || 'Math',
+            gradeLevel: document.getElementById('quizGradeLevelInput')?.value || 'Grade 3',
             maxAttempts: document.getElementById('quizMaxAttemptsInput')?.value || '1',
             publishedAt: document.getElementById('quizPublishedAtInput')?.value || '',
             deadlineAt: document.getElementById('quizDeadlineAtInput')?.value || '',
@@ -1136,41 +1162,29 @@
         try {
             const snapshot = captureCurrentDraftSnapshot(syncedAt);
             localStorage.setItem(getDraftStorageKey(activeQuizId), JSON.stringify(snapshot));
-        } catch (e) {
-            // Ignore storage quota errors
-        }
+        } catch (e) {}
     }
 
     function clearLocalDraft() {
         try {
             localStorage.removeItem(getDraftStorageKey(activeQuizId));
             localStorage.removeItem(`${USER_STORAGE_PREFIX}_new`);
-        } catch (e) {
-            // Ignore storage errors
-        }
+        } catch (e) {}
     }
 
     function switchFormToEditMode(quizId, updateUrl) {
         if (!quizId || !updateUrl) return;
-
-        // If this page was opened specifically to edit a locked quiz ID, never switch to another ID
-        if (LOCKED_EDIT_QUIZ_ID && Number(quizId) !== Number(LOCKED_EDIT_QUIZ_ID)) {
-            return;
-        }
+        if (LOCKED_EDIT_QUIZ_ID && Number(quizId) !== Number(LOCKED_EDIT_QUIZ_ID)) return;
 
         const wasNew = !activeQuizId;
         activeQuizId = quizId;
         activeUpdateUrl = updateUrl;
 
         const quizIdInput = document.getElementById('quizIdInput');
-        if (quizIdInput) {
-            quizIdInput.value = quizId;
-        }
+        if (quizIdInput) quizIdInput.value = quizId;
 
         const form = document.getElementById('manualForm');
-        if (form) {
-            form.action = updateUrl;
-        }
+        if (form) form.action = updateUrl;
 
         const spoofContainer = document.getElementById('spoofMethodContainer');
         if (spoofContainer && !spoofContainer.querySelector('input[name="_method"]')) {
@@ -1178,10 +1192,7 @@
         }
 
         if (wasNew) {
-            try {
-                localStorage.removeItem(`${USER_STORAGE_PREFIX}_new`);
-            } catch (e) {}
-
+            try { localStorage.removeItem(`${USER_STORAGE_PREFIX}_new`); } catch (e) {}
             if (window.history && window.history.replaceState) {
                 window.history.replaceState(null, '', `/quiz/${quizId}/edit`);
             }
@@ -1199,10 +1210,7 @@
         formData.set('save_action', 'draft');
         formData.set('draft_token', activeDraftToken);
 
-        if (activeQuizId) {
-            formData.set('quiz_id', String(activeQuizId));
-        }
-
+        if (activeQuizId) formData.set('quiz_id', String(activeQuizId));
         if (activeUpdateUrl) {
             formData.set('_method', 'PUT');
         } else {
@@ -1220,7 +1228,6 @@
     function hasMeaningfulDraftContent() {
         const title = (document.getElementById('quizTitleInput')?.value || '').trim();
         if (title !== '') return true;
-
         const texts = Array.from(document.querySelectorAll('#questionsContainer .q-text-field'));
         return texts.some(t => (t.value || '').trim() !== '');
     }
@@ -1231,23 +1238,17 @@
         if (!activeQuizId && !hasMeaningfulDraftContent()) return false;
 
         if (useKeepalive) {
-            // Prevent duplicate requests when both visibilitychange and pagehide fire on tab close
             if (exitKeepaliveSent) return false;
             exitKeepaliveSent = true;
-
             try {
                 const targetUrl = activeUpdateUrl || STORE_URL;
                 const formData = buildAutoSaveFormData();
                 persistLocalSnapshot(0);
-
                 fetch(targetUrl, {
                     method: 'POST',
                     body: formData,
                     keepalive: true,
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                    },
+                    headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 });
                 return true;
             } catch (e) {
@@ -1255,9 +1256,7 @@
             }
         }
 
-        if (isAutoSaving) {
-            return false;
-        }
+        if (isAutoSaving) return false;
 
         isAutoSaving = true;
         setAutoSaveStatus('saving', '⏳ Saving draft...');
@@ -1269,10 +1268,7 @@
             const response = await fetch(targetUrl, {
                 method: 'POST',
                 body: formData,
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             });
 
             const data = await response.json();
@@ -1354,25 +1350,16 @@
             if (!raw) return false;
 
             const saved = JSON.parse(raw);
-            if (!saved || !Array.isArray(saved.questions) || saved.questions.length === 0) {
-                return false;
-            }
-
-            // If we are on /quiz/{id}/edit, reject any snapshot that does not belong to this quiz ID
-            if (LOCKED_EDIT_QUIZ_ID && saved.quizId && Number(saved.quizId) !== Number(LOCKED_EDIT_QUIZ_ID)) {
-                return false;
-            }
+            if (!saved || !Array.isArray(saved.questions) || saved.questions.length === 0) return false;
+            if (LOCKED_EDIT_QUIZ_ID && saved.quizId && Number(saved.quizId) !== Number(LOCKED_EDIT_QUIZ_ID)) return false;
 
             if (saved.draftToken && !activeDraftToken) {
                 activeDraftToken = saved.draftToken;
                 ensureDraftToken();
             }
 
-            // Only restore if there were edits made after the last confirmed server sync
             const hasUnsyncedEdits = !saved.syncedAt || saved.updatedAt > saved.syncedAt;
-            if (!hasUnsyncedEdits && activeQuizId) {
-                return false;
-            }
+            if (!hasUnsyncedEdits && activeQuizId) return false;
 
             if (!LOCKED_EDIT_QUIZ_ID && saved.quizId && saved.updateUrl) {
                 switchFormToEditMode(saved.quizId, saved.updateUrl);
@@ -1385,21 +1372,15 @@
                 if (manualClassInput) manualClassInput.value = saved.classId;
             }
 
-            if (typeof saved.quizTitle === 'string') {
-                document.getElementById('quizTitleInput').value = saved.quizTitle;
+            if (typeof saved.quizTitle === 'string') document.getElementById('quizTitleInput').value = saved.quizTitle;
+            if (typeof saved.subject === 'string') document.getElementById('quizSubjectInput').value = saved.subject;
+            if (typeof saved.gradeLevel === 'string') {
+                document.getElementById('quizGradeLevelInput').value = saved.gradeLevel;
+                syncGradeLevelToAi(saved.gradeLevel);
             }
-            if (typeof saved.subject === 'string') {
-                document.getElementById('quizSubjectInput').value = saved.subject;
-            }
-            if (saved.maxAttempts) {
-                document.getElementById('quizMaxAttemptsInput').value = saved.maxAttempts;
-            }
-            if (saved.publishedAt) {
-                document.getElementById('quizPublishedAtInput').value = saved.publishedAt;
-            }
-            if (saved.deadlineAt) {
-                document.getElementById('quizDeadlineAtInput').value = saved.deadlineAt;
-            }
+            if (saved.maxAttempts) document.getElementById('quizMaxAttemptsInput').value = saved.maxAttempts;
+            if (saved.publishedAt) document.getElementById('quizPublishedAtInput').value = saved.publishedAt;
+            if (saved.deadlineAt) document.getElementById('quizDeadlineAtInput').value = saved.deadlineAt;
 
             const container = document.getElementById('questionsContainer');
             container.innerHTML = '';
@@ -1417,6 +1398,7 @@
     function updateSelectedClass(classId) {
         const manualClassInput = document.getElementById('manualClassId');
         if (manualClassInput) manualClassInput.value = classId;
+        renderTargetStudentsChecklist();
         renderAiClassModules();
         markDraftDirty(true);
     }
@@ -1435,16 +1417,12 @@
     }
 
     /* =========================================================================
-       TIME UNIT CONVERSION HELPER (SECONDS / MINUTES / HOURS)
+       TIME UNIT CONVERSION HELPER
        ========================================================================= */
     function resolveInitialTimeParts(rawSeconds) {
         const sec = Math.max(5, parseInt(rawSeconds, 10) || 30);
-        if (sec % 3600 === 0) {
-            return { value: sec / 3600, unit: 'hours', totalSeconds: sec };
-        }
-        if (sec % 60 === 0 && sec >= 60) {
-            return { value: sec / 60, unit: 'minutes', totalSeconds: sec };
-        }
+        if (sec % 3600 === 0) return { value: sec / 3600, unit: 'hours', totalSeconds: sec };
+        if (sec % 60 === 0 && sec >= 60) return { value: sec / 60, unit: 'minutes', totalSeconds: sec };
         return { value: sec, unit: 'seconds', totalSeconds: sec };
     }
 
@@ -1505,7 +1483,7 @@
                 </div>
                 <input type="hidden" class="q-type-field" value="${type}">
             </div>
-            <br>
+
             <div class="form-group">
                 <div class="flex items-center justify-between">
                     <label class="form-label">Question Text *</label>
@@ -1529,8 +1507,8 @@
                     </select>
                 </div>
                 <div>
-                    <label class="form-label">XP</label>
-                    <input type="number" class="form-control q-points-field" value="${points}" min="10" max="1000" step="10" required>
+                    <label class="form-label">XP Points</label>
+                    <input type="number" class="form-control q-points-field" value="${points}" min="1" max="10000" step="1" required>
                 </div>
                 <div>
                     <label class="form-label">Time Limit</label>
@@ -1560,9 +1538,7 @@
         renderCardDynamicBody(card, type, preset);
         reindexAllCards();
 
-        if (!skipDirty) {
-            markDraftDirty();
-        }
+        if (!skipDirty) markDraftDirty();
     }
 
     function switchCardType(btn, newType) {
@@ -1607,7 +1583,6 @@
                         `;
                     }).join('')}
                 </div>
-                <br>
                 <button type="button" onclick="addOptRow(this, ${isMulti})" class="mt-2.5 px-3.5 py-1.5 rounded-xl bg-[#EBF5FF] border-2 border-[#93C5FD] text-[#0066D6] font-black text-xs cursor-pointer">
                     + Add Choice
                 </button>
@@ -1701,7 +1676,7 @@
         const list = card.querySelector('.q-blanks-list');
         const existing = Array.from(list.querySelectorAll('.q-blank-field')).map(i => i.value);
 
-        list.innerHTML = Array.from({ length: count }).map((_, idx) => `
+        list.innerHTML = Array.from({ length: count }, (_, idx) => `
             <div class="flex items-center gap-2">
                 <span class="px-2.5 py-1 rounded-xl bg-[#FACC15] text-[#713F12] font-black text-xs shrink-0">Blank #${idx + 1}</span>
                 <input type="text" class="form-control q-blank-field bg-white" value="${escapeHtml(existing[idx] || '')}" placeholder="Answer for blank #${idx + 1}" required>
@@ -1711,13 +1686,12 @@
     }
 
     function addOptRow(btn, isMulti) {
-        const list = btn.closest('.qcard-dynamic-body').querySelector('.q-opts-list');
-        const idx = list.children.length;
+        const list = btn.previousElementSibling;
         const row = document.createElement('div');
         row.className = 'flex items-center gap-2 q-opt-row';
         row.innerHTML = `
-            <input type="${isMulti ? 'checkbox' : 'radio'}" class="q-opt-correct w-5 h-5 accent-[#68CC18] cursor-pointer shrink-0" value="${idx}">
-            <input type="text" class="form-control q-opt-input bg-[#F5FAFF]" placeholder="Option ${idx + 1}" required>
+            <input type="${isMulti ? 'checkbox' : 'radio'}" class="q-opt-correct w-5 h-5 accent-[#68CC18] cursor-pointer shrink-0" value="0">
+            <input type="text" class="form-control q-opt-input bg-[#F5FAFF]" placeholder="New choice" required>
             <button type="button" onclick="removeOptRow(this)" class="px-2.5 py-2 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] font-black text-xs cursor-pointer">✕</button>
         `;
         list.appendChild(row);
@@ -1727,21 +1701,20 @@
 
     function removeOptRow(btn) {
         const list = btn.closest('.q-opts-list');
-        if (list.children.length <= 2) return;
+        if (list.children.length <= 2) return alert('Keep at least 2 options.');
         btn.closest('.q-opt-row').remove();
         reindexAllCards();
-        markDraftDirty(true);
+        markDraftDirty();
     }
 
     function addPairRow(btn) {
-        const list = btn.closest('.qcard-dynamic-body').querySelector('.q-pairs-list');
-        const idx = list.children.length;
+        const list = btn.previousElementSibling;
         const row = document.createElement('div');
         row.className = 'grid grid-cols-12 gap-2 items-center q-pair-row';
         row.innerHTML = `
-            <input type="text" class="col-span-5 form-control q-pair-left bg-[#F5FAFF]" placeholder="Left item ${idx + 1}" required>
+            <input type="text" class="col-span-5 form-control q-pair-left bg-[#F5FAFF]" placeholder="Left item" required>
             <div class="col-span-1 text-center font-black text-[#1DC4DF]">↔</div>
-            <input type="text" class="col-span-5 form-control q-pair-right bg-[#F5FAFF]" placeholder="Right match ${idx + 1}" required>
+            <input type="text" class="col-span-5 form-control q-pair-right bg-[#F5FAFF]" placeholder="Right match" required>
             <button type="button" onclick="removePairRow(this)" class="col-span-1 py-2 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] font-black text-xs cursor-pointer">✕</button>
         `;
         list.appendChild(row);
@@ -1751,10 +1724,10 @@
 
     function removePairRow(btn) {
         const list = btn.closest('.q-pairs-list');
-        if (list.children.length <= 2) return;
+        if (list.children.length <= 2) return alert('Keep at least 2 matching pairs.');
         btn.closest('.q-pair-row').remove();
         reindexAllCards();
-        markDraftDirty(true);
+        markDraftDirty();
     }
 
     function moveQuestionCard(btn, dir) {
@@ -1772,8 +1745,7 @@
     function removeQuestionCard(btn) {
         const container = document.getElementById('questionsContainer');
         if (container.children.length <= 1) {
-            alert('Your quiz needs at least 1 question!');
-            return;
+            return alert('A quiz must have at least 1 question.');
         }
         btn.closest('.question-card').remove();
         reindexAllCards();
@@ -1785,30 +1757,25 @@
         document.getElementById('totalQuestionsBadge').textContent = cards.length;
 
         cards.forEach((card, qIdx) => {
-            const type = card.dataset.type;
+            const type = card.dataset.type || 'multiple_choice';
             card.querySelector('.qcard-number').textContent = `Question ${qIdx + 1}`;
-
-            const idField = card.querySelector('.q-id-field');
-            if (idField) {
-                idField.name = `questions[${qIdx}][id]`;
-            }
-
+            card.querySelector('.q-id-field').name = `questions[${qIdx}][id]`;
             card.querySelector('.q-type-field').name = `questions[${qIdx}][type]`;
             card.querySelector('.q-text-field').name = `questions[${qIdx}][text]`;
             card.querySelector('.q-diff-field').name = `questions[${qIdx}][difficulty]`;
             card.querySelector('.q-points-field').name = `questions[${qIdx}][points]`;
             card.querySelector('.q-time-field').name = `questions[${qIdx}][time_limit]`;
-            card.querySelector('.q-time-val-field').name = `questions[${qIdx}][time_value]`;
-            card.querySelector('.q-time-unit-field').name = `questions[${qIdx}][time_unit]`;
 
             if (type === 'multiple_choice' || type === 'multiple_select') {
-                card.querySelectorAll('.q-opt-row').forEach((row, oIdx) => {
-                    const chk = row.querySelector('.q-opt-correct');
-                    chk.value = oIdx;
-                    chk.name = type === 'multiple_select'
+                const isMulti = type === 'multiple_select';
+                card.querySelectorAll('.q-opt-row').forEach((row, optIdx) => {
+                    const checker = row.querySelector('.q-opt-correct');
+                    const input = row.querySelector('.q-opt-input');
+                    checker.name = isMulti
                         ? `questions[${qIdx}][correct_indices][]`
                         : `questions[${qIdx}][correct_index]`;
-                    row.querySelector('.q-opt-input').name = `questions[${qIdx}][options][${oIdx}]`;
+                    checker.value = optIdx;
+                    input.name = `questions[${qIdx}][options][${optIdx}]`;
                 });
             } else if (type === 'true_false') {
                 card.querySelectorAll('.q-tf-radio').forEach(r => {
@@ -1834,43 +1801,14 @@
     }
 
     /* =========================================================================
-       SHARED PREVIEW CARD HELPER (USED BY BOTH QUESTION BANK & AI DRAWER)
-       ========================================================================= */
-    function buildQuestionPreviewHtml(q) {
-        if (q.type === 'matching' && Array.isArray(q.matching_pairs) && q.matching_pairs.length) {
-            return `<div class="mt-1.5 flex flex-wrap gap-1.5">` +
-                q.matching_pairs.map(p => `<span class="px-2 py-0.5 rounded-lg bg-[#FFF7ED] border border-[#FED7AA] text-[11px] font-bold text-[#9A3412]">${escapeHtml(p.left)} ↔ ${escapeHtml(p.right)}</span>`).join('') +
-                `</div>`;
-        }
-        if (Array.isArray(q.options) && q.options.length) {
-            const rightSet = (q.correct_answers || (q.correct_answer ? [q.correct_answer] : [])).map(v => String(v).trim());
-            return `<div class="mt-1.5 flex flex-wrap gap-1.5">` +
-                q.options.map(opt => {
-                    const isRight = rightSet.includes(String(opt).trim());
-                    return `<span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${isRight ? 'bg-[#ECFCCB] border border-[#84CC16] text-[#365314]' : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]'}">${isRight ? '✓ ' : ''}${escapeHtml(opt)}</span>`;
-                }).join('') +
-                `</div>`;
-        }
-        if (q.type === 'true_false') {
-            const ans = q.correct_answer || (q.correct_answers && q.correct_answers[0]) || 'True';
-            return `<div class="mt-1.5"><span class="px-2 py-0.5 rounded-lg bg-[#ECFCCB] border border-[#84CC16] text-[11px] font-bold text-[#365314]">✓ ${escapeHtml(ans)}</span></div>`;
-        }
-        if (q.type === 'fill_blank' && Array.isArray(q.correct_answers) && q.correct_answers.length) {
-            return `<div class="mt-1.5 flex flex-wrap gap-1.5">` +
-                q.correct_answers.map((b, i) => `<span class="px-2 py-0.5 rounded-lg bg-[#FEF9C3] border border-[#FDE047] text-[11px] font-bold text-[#854D0E]">Blank #${i + 1}: ${escapeHtml(b)}</span>`).join('') +
-                `</div>`;
-        }
-        return '';
-    }
-
-    /* =========================================================================
        AI QUESTION GENERATOR DRAWER
        ========================================================================= */
     function openAiGenerator() {
         document.getElementById('aiGeneratorOverlay').classList.add('open');
         renderAiTypeCounters();
-        switchAiSourceTab(aiSourceMode);
         renderAiClassModules();
+        switchAiSourceTab(aiSourceMode);
+        updateAiSelectedCount();
     }
 
     function closeAiGenerator() {
@@ -1879,275 +1817,283 @@
 
     function switchAiSourceTab(mode) {
         aiSourceMode = mode;
-        const compBtn = document.getElementById('aiSrcComputerBtn');
-        const clsBtn = document.getElementById('aiSrcClassBtn');
-        const compPane = document.getElementById('aiSourceComputerPane');
-        const clsPane = document.getElementById('aiSourceClassPane');
-
-        if (mode === 'computer') {
-            compBtn.classList.add('active');
-            clsBtn.classList.remove('active');
-            compPane.style.display = 'block';
-            clsPane.style.display = 'none';
-        } else {
-            clsBtn.classList.add('active');
-            compBtn.classList.remove('active');
-            clsPane.style.display = 'block';
-            compPane.style.display = 'none';
-            renderAiClassModules();
-        }
+        document.getElementById('aiSrcComputerBtn').classList.toggle('active', mode === 'computer');
+        document.getElementById('aiSrcClassBtn').classList.toggle('active', mode === 'class');
+        document.getElementById('aiSourceComputerPane').style.display = mode === 'computer' ? 'block' : 'none';
+        document.getElementById('aiSourceClassPane').style.display = mode === 'class' ? 'block' : 'none';
     }
 
     function onAiComputerFileSelected(input) {
         const label = document.getElementById('aiComputerFileLabel');
         if (input.files && input.files[0]) {
-            label.textContent = `✅ Selected: ${input.files[0].name}`;
+            label.textContent = `📎 Selected: ${input.files[0].name}`;
         } else {
             label.textContent = 'Click to choose a lesson file from your computer';
         }
     }
 
-    function selectClassModuleForAi(moduleId) {
-        selectedClassModuleId = moduleId;
-        renderAiClassModules();
-    }
-
     function renderAiClassModules() {
         const container = document.getElementById('aiClassModulesList');
         if (!container) return;
+
         const keyword = (document.getElementById('aiModuleSearchInput')?.value || '').trim().toLowerCase();
-
-        if (!CLASS_MODULES.length) {
-            container.innerHTML = `
-                <div class="p-4 text-center rounded-2xl bg-[#F5FAFF] border-2 border-dashed border-[#C7E0FF]">
-                    <div class="text-xs font-extrabold text-[#4A688A]">No published files found in your classes yet. Switch to "From Computer" to upload a file!</div>
-                </div>`;
-            return;
-        }
-
-        const filtered = CLASS_MODULES.filter(m => {
-            if (!keyword) return true;
-            return (m.title || '').toLowerCase().includes(keyword)
-                || (m.file_name || '').toLowerCase().includes(keyword)
-                || (m.class_name || '').toLowerCase().includes(keyword);
-        });
+        const filtered = CLASS_MODULES.filter(m =>
+            !keyword
+            || (m.title || '').toLowerCase().includes(keyword)
+            || (m.file_name || '').toLowerCase().includes(keyword)
+            || (m.class_name || '').toLowerCase().includes(keyword)
+        );
 
         if (!filtered.length) {
-            container.innerHTML = `<div class="p-3 text-center text-xs font-bold text-[#4A688A]">No class files matched your search.</div>`;
+            container.innerHTML = `
+                <div class="text-center p-5 rounded-2xl bg-[#F5FAFF] border-2 border-dashed border-[#C7E0FF] text-xs font-bold text-[#4A688A]">
+                    No published class files found. Switch to <strong>From Computer</strong> to upload any lesson file.
+                </div>
+            `;
             return;
         }
 
-        container.innerHTML = filtered.map(m => {
-            const isSelected = Number(selectedClassModuleId) === Number(m.id);
+        container.innerHTML = filtered.map(mod => {
+            const isSelected = Number(selectedClassModuleId) === Number(mod.id);
             return `
-                <div onclick="selectClassModuleForAi(${m.id})"
-                     class="flex items-center justify-between gap-3 p-3 rounded-2xl border-2 ${isSelected ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#E2E8F0] bg-white hover:border-[#38BDF8]'} cursor-pointer">
-                    <div class="min-w-0 flex-1">
-                        <div class="text-xs font-black text-[#0D2B4E] truncate">📚 ${escapeHtml(m.title)}</div>
-                        <div class="text-[11px] font-bold text-[#4A688A] truncate">${escapeHtml(m.file_name || 'Attached Module')} • ${escapeHtml(m.class_name || 'Class')}</div>
+                <div onclick="selectAiClassModule(${mod.id})"
+                     class="flex items-center justify-between gap-2 p-3 rounded-2xl border-2 cursor-pointer transition-all ${isSelected ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#C7E0FF] bg-[#F5FAFF] hover:border-[#38BDF8]'}">
+                    <div class="min-w-0">
+                        <div class="text-xs font-black text-[#0D2B4E] truncate">📘 ${escapeHtml(mod.title)}</div>
+                        <div class="text-[11px] font-bold text-[#4A688A] truncate">
+                            ${escapeHtml(mod.class_name)} • ${escapeHtml(mod.file_name)}
+                        </div>
                     </div>
-                    <span class="px-2.5 py-1 rounded-xl text-[11px] font-black shrink-0 ${isSelected ? 'bg-[#0066D6] text-white' : 'bg-[#F5FAFF] text-[#0066D6] border border-[#C7E0FF]'}">
-                        ${isSelected ? '✓ Selected' : 'Use File'}
+                    <span class="px-2.5 py-1 rounded-full text-[11px] font-black shrink-0 ${isSelected ? 'bg-[#0066D6] text-white' : 'bg-white border border-[#C7E0FF] text-[#0066D6]'}">
+                        ${isSelected ? '✓ Selected' : 'Choose'}
                     </span>
                 </div>
             `;
         }).join('');
     }
 
+    function selectAiClassModule(modId) {
+        selectedClassModuleId = modId;
+        renderAiClassModules();
+    }
+
     function renderAiTypeCounters() {
         const grid = document.getElementById('aiTypeCountersGrid');
+        if (!grid) return;
+
         grid.innerHTML = Object.entries(TYPE_CONFIG).map(([key, meta]) => {
             const count = aiTypeCounts[key] || 0;
             return `
-                <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl border-2 ${count > 0 ? 'border-[#60A5FA] bg-[#F5FAFF]' : 'border-[#E2E8F0] bg-white'}">
+                <div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl border-2 ${count > 0 ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#C7E0FF] bg-[#F5FAFF]'}">
                     <div class="flex items-center gap-2 min-w-0">
-                        <span class="px-2 py-0.5 rounded-lg text-[11px] font-black shrink-0" style="background:${meta.bg};color:${meta.color};">
-                            ${meta.icon} ${meta.label}
-                        </span>
+                        <span class="text-base">${meta.icon}</span>
+                        <span class="text-xs font-black text-[#0D2B4E] truncate">${meta.label}</span>
                     </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" class="ai-stepper-btn" onclick="stepAiTypeCount('${key}', -1)">−</button>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" class="ai-stepper-btn" onclick="adjustAiTypeCount('${key}', -1)">−</button>
                         <input type="number"
                                min="0"
                                max="30"
                                value="${count}"
                                onchange="setAiTypeCount('${key}', this.value)"
-                               class="w-12 text-center font-black text-xs text-[#0D2B4E] bg-white border-2 border-[#C7E0FF] rounded-xl py-1">
-                        <button type="button" class="ai-stepper-btn" onclick="stepAiTypeCount('${key}', 1)">+</button>
+                               class="w-11 text-center font-black text-xs py-1 rounded-lg border-2 border-[#C7E0FF] bg-white text-[#0D2B4E]">
+                        <button type="button" class="ai-stepper-btn" onclick="adjustAiTypeCount('${key}', 1)">+</button>
                     </div>
                 </div>
             `;
         }).join('');
 
-        const total = Object.values(aiTypeCounts).reduce((sum, n) => sum + (parseInt(n, 10) || 0), 0);
-        document.getElementById('aiRequestedTotalCount').textContent = total;
+        updateAiRequestedTotal();
     }
 
-    function stepAiTypeCount(typeKey, delta) {
+    function adjustAiTypeCount(typeKey, delta) {
         const next = Math.max(0, Math.min(30, (aiTypeCounts[typeKey] || 0) + delta));
         aiTypeCounts[typeKey] = next;
         renderAiTypeCounters();
     }
 
-    function setAiTypeCount(typeKey, val) {
-        aiTypeCounts[typeKey] = Math.max(0, Math.min(30, parseInt(val, 10) || 0));
+    function setAiTypeCount(typeKey, rawVal) {
+        const parsed = Math.max(0, Math.min(30, parseInt(rawVal, 10) || 0));
+        aiTypeCounts[typeKey] = parsed;
         renderAiTypeCounters();
+    }
+
+    function updateAiRequestedTotal() {
+        const total = Object.values(aiTypeCounts).reduce((sum, n) => sum + (parseInt(n, 10) || 0), 0);
+        const badge = document.getElementById('aiRequestedTotalCount');
+        if (badge) badge.textContent = total;
+        return total;
     }
 
     async function runAiGeneration() {
         const errBox = document.getElementById('aiErrorBox');
         errBox.style.display = 'none';
 
-        const totalRequested = Object.values(aiTypeCounts).reduce((sum, n) => sum + (parseInt(n, 10) || 0), 0);
+        const totalRequested = updateAiRequestedTotal();
         if (totalRequested < 1) {
-            errBox.textContent = '⚠️ Please choose at least 1 question across any question type.';
+            errBox.textContent = '⚠️ Please set at least 1 question in the question type counters above.';
+            errBox.style.display = 'block';
+            return;
+        }
+        if (totalRequested > 60) {
+            errBox.textContent = '⚠️ Please request 60 or fewer questions per generation.';
             errBox.style.display = 'block';
             return;
         }
 
         const fileInput = document.getElementById('aiModuleFileInput');
         if (aiSourceMode === 'computer' && (!fileInput.files || !fileInput.files[0])) {
-            errBox.textContent = '⚠️ Please select a lesson file from your computer first.';
+            errBox.textContent = '⚠️ Please choose a lesson file from your computer first.';
             errBox.style.display = 'block';
             return;
         }
         if (aiSourceMode === 'class' && !selectedClassModuleId) {
-            errBox.textContent = '⚠️ Please select one of your published class files first.';
+            errBox.textContent = '⚠️ Please select a published class file from the list above.';
             errBox.style.display = 'block';
             return;
         }
 
         const btn = document.getElementById('btnRunAiGenerate');
-        const originalHtml = btn.innerHTML;
+        const originalText = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '⏳ Generating with Groq AI...';
+        btn.innerHTML = '⏳ Generating Questions...';
 
         try {
             const formData = new FormData();
             formData.append('_token', CSRF_TOKEN);
-            formData.append('class_id', document.getElementById('manualClassId')?.value || '');
-            formData.append('quiz_title', document.getElementById('quizTitleInput')?.value || 'AI Generated Quiz');
-            formData.append('subject', document.getElementById('quizSubjectInput')?.value || 'General');
-            formData.append('difficulty', document.getElementById('aiDifficultySelect')?.value || 'mixed');
-            formData.append('question_count', totalRequested);
+            formData.append('class_id', document.getElementById('manualClassId').value);
+            formData.append('subject', document.getElementById('quizSubjectInput').value || 'Math');
+            formData.append('grade_level', document.getElementById('aiGradeLevelSelect')?.value || 'Grade 3');
+            formData.append('difficulty', document.getElementById('aiDifficultySelect').value || 'mixed');
+            formData.append('question_count', String(totalRequested));
 
-            Object.entries(aiTypeCounts).forEach(([k, v]) => {
-                formData.append(`type_counts[${k}]`, v);
+            Object.entries(aiTypeCounts).forEach(([tKey, cnt]) => {
+                if (cnt > 0) {
+                    formData.append(`type_counts[${tKey}]`, String(cnt));
+                }
             });
 
-            if (aiSourceMode === 'computer' && fileInput.files[0]) {
+            if (aiSourceMode === 'computer') {
                 formData.append('module_pdf', fileInput.files[0]);
-            } else if (aiSourceMode === 'class' && selectedClassModuleId) {
-                formData.append('module_id', selectedClassModuleId);
+            } else {
+                formData.append('module_id', String(selectedClassModuleId));
             }
 
             const response = await fetch(GENERATE_URL, {
                 method: 'POST',
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
                 body: formData,
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             });
 
             const data = await response.json();
-            if (!response.ok || !Array.isArray(data.questions)) {
+            if (!response.ok || !data.success) {
                 throw new Error(data.message || 'Failed to generate questions from the selected file.');
             }
 
-            aiGeneratedPool = data.questions;
+            aiGeneratedPool = Array.isArray(data.questions) ? data.questions : [];
             selectedAiIndices.clear();
             aiGeneratedPool.forEach((_, idx) => selectedAiIndices.add(idx));
-            renderAiGeneratedPreview();
+
+            renderAiGeneratedList();
         } catch (err) {
-            errBox.textContent = '⚠️ ' + (err.message || 'An error occurred while generating questions.');
+            errBox.textContent = '⚠️ ' + (err.message || 'Error generating questions.');
             errBox.style.display = 'block';
         } finally {
             btn.disabled = false;
-            btn.innerHTML = originalHtml;
+            btn.innerHTML = originalText;
         }
     }
 
-    function toggleAiItem(idx) {
-        if (selectedAiIndices.has(idx)) selectedAiIndices.delete(idx);
-        else selectedAiIndices.add(idx);
-        updateAiSelectionFooter();
-    }
-
-    function toggleAllAiGenerated(checked) {
-        selectedAiIndices.clear();
-        if (checked) {
-            aiGeneratedPool.forEach((_, idx) => selectedAiIndices.add(idx));
-        }
-        renderAiGeneratedPreview();
-    }
-
-    function updateAiSelectionFooter() {
-        const count = selectedAiIndices.size;
-        document.getElementById('aiSelectedCount').textContent = count;
-        document.getElementById('btnPasteAiQuestions').disabled = count === 0;
-        const selectAllChk = document.getElementById('aiSelectAllCheckbox');
-        if (selectAllChk) {
-            selectAllChk.checked = aiGeneratedPool.length > 0 && count === aiGeneratedPool.length;
-        }
-    }
-
-    function renderAiGeneratedPreview() {
+    function renderAiGeneratedList() {
         const section = document.getElementById('aiResultsSection');
         const list = document.getElementById('aiGeneratedList');
+        const totalEl = document.getElementById('aiGeneratedResultCount');
+        const selectAllCb = document.getElementById('aiSelectAllCheckbox');
+
+        if (!aiGeneratedPool.length) {
+            section.style.display = 'none';
+            updateAiSelectedCount();
+            return;
+        }
+
         section.style.display = 'block';
-        document.getElementById('aiGeneratedResultCount').textContent = aiGeneratedPool.length;
+        totalEl.textContent = aiGeneratedPool.length;
+        if (selectAllCb) selectAllCb.checked = selectedAiIndices.size === aiGeneratedPool.length;
 
         list.innerHTML = aiGeneratedPool.map((q, idx) => {
             const meta = TYPE_CONFIG[q.type] || TYPE_CONFIG.multiple_choice;
             const isChecked = selectedAiIndices.has(idx);
-            const preview = buildQuestionPreviewHtml(q);
+            const answerPreview = q.type === 'matching'
+                ? (q.matching_pairs || []).map(p => `${p.left} ↔ ${p.right}`).join(' | ')
+                : ((q.correct_answers && q.correct_answers.length) ? q.correct_answers.join(', ') : (q.correct_answer || 'Open'));
 
             return `
-                <label class="flex items-start gap-3 p-3 rounded-2xl border-2 ${isChecked ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#E2E8F0] bg-white hover:border-[#38BDF8]'} cursor-pointer">
-                    <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleAiItem(${idx})" class="mt-1 w-4 h-4 accent-[#0066D6] shrink-0">
+                <label class="flex items-start gap-3 p-3.5 rounded-2xl border-2 cursor-pointer transition-all ${isChecked ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#C7E0FF] bg-white hover:border-[#38BDF8]'}">
+                    <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleAiItemSelection(${idx}, this.checked)" class="mt-1 w-4 h-4 accent-[#0066D6] shrink-0">
                     <div class="flex-1 min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <span class="px-2 py-0.5 rounded-lg text-[11px] font-black" style="background:${meta.bg};color:${meta.color};">
+                        <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black" style="background:${meta.bg}; color:${meta.color};">
                                 ${meta.icon} ${meta.label}
                             </span>
-                            <span class="text-[11px] font-black text-[#4A688A]">⭐ ${q.points || 100} XP</span>
+                            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-black uppercase">
+                                ${escapeHtml(q.difficulty || 'easy')}
+                            </span>
                         </div>
-                        <div class="text-sm font-extrabold text-[#0D2B4E]">${escapeHtml(q.prompt || q.question)}</div>
-                        ${preview}
+                        <div class="text-xs font-black text-[#0D2B4E] leading-snug mb-1">${escapeHtml(q.prompt)}</div>
+                        <div class="text-[11px] font-bold text-[#3E8708]">✓ Answer: ${escapeHtml(answerPreview)}</div>
                     </div>
                 </label>
             `;
         }).join('');
 
-        updateAiSelectionFooter();
+        updateAiSelectedCount();
+    }
+
+    function toggleAiItemSelection(idx, checked) {
+        if (checked) selectedAiIndices.add(idx);
+        else selectedAiIndices.delete(idx);
+
+        const selectAllCb = document.getElementById('aiSelectAllCheckbox');
+        if (selectAllCb) selectAllCb.checked = selectedAiIndices.size === aiGeneratedPool.length;
+        renderAiGeneratedList();
+    }
+
+    function toggleAllAiGenerated(checked) {
+        selectedAiIndices.clear();
+        if (checked) aiGeneratedPool.forEach((_, idx) => selectedAiIndices.add(idx));
+        renderAiGeneratedList();
+    }
+
+    function updateAiSelectedCount() {
+        const count = selectedAiIndices.size;
+        const badge = document.getElementById('aiSelectedCount');
+        const btn = document.getElementById('btnPasteAiQuestions');
+        if (badge) badge.textContent = count;
+        if (btn) btn.disabled = count === 0;
     }
 
     function pasteSelectedAiQuestions() {
-        if (!selectedAiIndices.size) return;
+        if (selectedAiIndices.size === 0) return;
 
         const container = document.getElementById('questionsContainer');
         if (container.children.length === 1) {
-            const firstText = container.querySelector('.q-text-field')?.value.trim();
+            const firstText = container.children[0].querySelector('.q-text-field')?.value.trim();
             if (!firstText) container.innerHTML = '';
         }
 
-        aiGeneratedPool.forEach((q, idx) => {
-            if (selectedAiIndices.has(idx)) {
-                addQuestionCard({
-                    ...q,
-                    id: null,
-                    fromAi: true,
-                }, true);
-            }
-        });
+        Array.from(selectedAiIndices)
+            .sort((a, b) => a - b)
+            .forEach(idx => {
+                const q = aiGeneratedPool[idx];
+                if (q) addQuestionCard({ ...q, id: null, fromAi: true }, true);
+            });
 
         closeAiGenerator();
         markDraftDirty(true);
     }
 
     /* =========================================================================
-       PER-QUIZ SEARCHABLE QUESTION BANK DRAWER
+       PER-QUIZ QUESTION BANK DRAWER
        ========================================================================= */
     function openQuestionBank() {
         document.getElementById('questionBankOverlay').classList.add('open');
@@ -2158,155 +2104,113 @@
         document.getElementById('questionBankOverlay').classList.remove('open');
     }
 
-    function setBankFilter(type, btn) {
-        activeBankFilter = type;
+    function setBankFilter(typeKey, btn) {
+        activeBankFilter = typeKey;
         document.querySelectorAll('#bankTypeFilters .type-pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         renderQuestionBank();
     }
 
-    function toggleBankItem(qId) {
-        if (selectedBankIds.has(qId)) selectedBankIds.delete(qId);
-        else selectedBankIds.add(qId);
-        document.getElementById('bankSelectedCount').textContent = selectedBankIds.size;
+    function renderQuestionBank() {
+        const list = document.getElementById('bankQuizzesList');
+        const keyword = (document.getElementById('bankSearchInput').value || '').trim().toLowerCase();
+
+        const filteredQuizzes = QUESTION_BANK.map(quiz => {
+            const quizMatches = quiz.title.toLowerCase().includes(keyword) || quiz.subject.toLowerCase().includes(keyword);
+            const matchingQs = (quiz.questions || []).filter(q => {
+                const typeOk = activeBankFilter === 'all' || q.type === activeBankFilter;
+                const textOk = !keyword || quizMatches || (q.prompt || '').toLowerCase().includes(keyword);
+                return typeOk && textOk;
+            });
+            return { ...quiz, matchingQs };
+        }).filter(q => q.matchingQs.length > 0);
+
+        if (!filteredQuizzes.length) {
+            list.innerHTML = `
+                <div class="text-center p-10 bg-white rounded-3xl border-2 border-dashed border-[#C7E0FF]">
+                    <div class="text-3xl mb-2">🏦</div>
+                    <div class="font-display font-bold text-[#0D2B4E]">No matching published questions found</div>
+                    <p class="text-xs font-bold text-[#4A688A] mt-1">Publish quizzes first and their questions will automatically appear here organized by quiz.</p>
+                </div>
+            `;
+            updateBankSelectedCount();
+            return;
+        }
+
+        list.innerHTML = filteredQuizzes.map(quiz => `
+            <div class="bg-white rounded-3xl border-2.5 border-[#C7E0FF] overflow-hidden shadow-xs">
+                <div class="p-4 bg-gradient-to-r from-[#EBF5FF] to-[#F5FAFF] border-b-2 border-[#C7E0FF] flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="font-display font-bold text-base text-[#0D2B4E]">📘 ${escapeHtml(quiz.title)}</div>
+                        <div class="text-[11px] font-black text-[#4A688A]">${escapeHtml(quiz.class_name)} • ${escapeHtml(quiz.subject)} • ${quiz.matchingQs.length} question(s)</div>
+                    </div>
+                    <button type="button" onclick="selectAllInQuiz(${quiz.id})" class="px-3 py-1.5 rounded-xl bg-white border-2 border-[#93C5FD] text-[#0066D6] font-black text-xs cursor-pointer">
+                        Select All in Quiz
+                    </button>
+                </div>
+                <div class="p-3.5 space-y-2.5">
+                    ${quiz.matchingQs.map(q => {
+                        const meta = TYPE_CONFIG[q.type] || TYPE_CONFIG.multiple_choice;
+                        const isChecked = selectedBankIds.has(q.id);
+                        const answerPreview = q.type === 'matching'
+                            ? (q.matching_pairs || []).map(p => `${p.left} ↔ ${p.right}`).join(' | ')
+                            : (q.correct_answers && q.correct_answers.length ? q.correct_answers.join(', ') : (q.correct_answer || 'Open'));
+                        return `
+                            <label class="flex items-start gap-3 p-3 rounded-2xl border-2 cursor-pointer transition-all ${isChecked ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#E0EEFF] bg-[#F5FAFF] hover:border-[#38BDF8]'}">
+                                <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleBankQuestion(${q.id}, this.checked)" class="mt-1 w-4 h-4 accent-[#0066D6] shrink-0">
+                                <div class="flex-1 min-w-0">
+                                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black" style="background:${meta.bg}; color:${meta.color};">${meta.icon} ${meta.label}</span>
+                                        <span class="px-2 py-0.5 rounded-full bg-white border border-[#C7E0FF] text-[#4A688A] text-[10px] font-black uppercase">${escapeHtml(q.difficulty)}</span>
+                                    </div>
+                                    <div class="text-xs font-black text-[#0D2B4E] leading-snug mb-1">${escapeHtml(q.prompt)}</div>
+                                    <div class="text-[11px] font-bold text-[#3E8708]">✓ Answer: ${escapeHtml(answerPreview)}</div>
+                                </div>
+                            </label>
+                        `;
+                    }).join('')}
+                </div>
+            </div>
+        `).join('');
+
+        updateBankSelectedCount();
     }
 
-    function toggleEntireQuizBank(quizId, checked) {
+    function toggleBankQuestion(id, checked) {
+        if (checked) selectedBankIds.add(id);
+        else selectedBankIds.delete(id);
+        renderQuestionBank();
+    }
+
+    function selectAllInQuiz(quizId) {
         const quiz = QUESTION_BANK.find(q => q.id === quizId);
         if (!quiz) return;
-        quiz.questions.forEach(q => {
-            if (checked) selectedBankIds.add(q.id);
-            else selectedBankIds.delete(q.id);
-        });
-        document.getElementById('bankSelectedCount').textContent = selectedBankIds.size;
+        quiz.questions.forEach(q => selectedBankIds.add(q.id));
         renderQuestionBank();
     }
 
     function clearBankSelection() {
         selectedBankIds.clear();
-        document.getElementById('bankSelectedCount').textContent = '0';
         renderQuestionBank();
     }
 
-    function renderQuestionBank() {
-        const container = document.getElementById('bankQuizzesList');
-        const keyword = (document.getElementById('bankSearchInput').value || '').trim().toLowerCase();
-
-        if (!QUESTION_BANK.length) {
-            container.innerHTML = `
-                <div class="p-8 text-center bg-white rounded-3xl border-3 border-dashed border-[#C7E0FF]">
-                    <div class="text-4xl mb-2">📭</div>
-                    <h3 class="font-display text-lg text-[#0D2B4E]">No Published Quizzes Found</h3>
-                    <p class="text-xs font-bold text-[#5A7696] mt-1">Publish a quiz first and its questions will appear here separated by quiz.</p>
-                </div>`;
-            return;
-        }
-
-        let html = '';
-        QUESTION_BANK.forEach(quiz => {
-            const quizMatchesKeyword = quiz.title.toLowerCase().includes(keyword)
-                || (quiz.subject || '').toLowerCase().includes(keyword)
-                || (quiz.class_name || '').toLowerCase().includes(keyword);
-
-            const filteredQuestions = quiz.questions.filter(q => {
-                const typeOk = activeBankFilter === 'all' || q.type === activeBankFilter;
-                if (!typeOk) return false;
-                if (!keyword || quizMatchesKeyword) return true;
-
-                const inPrompt = (q.prompt || '').toLowerCase().includes(keyword);
-                const inOptions = (q.options || []).some(o => String(o).toLowerCase().includes(keyword));
-                const inPairs = (q.matching_pairs || []).some(p =>
-                    String(p.left).toLowerCase().includes(keyword) || String(p.right).toLowerCase().includes(keyword)
-                );
-                return inPrompt || inOptions || inPairs;
-            });
-
-            if (!filteredQuestions.length) return;
-
-            const allQuizChecked = filteredQuestions.every(q => selectedBankIds.has(q.id));
-
-            html += `
-                <details open class="bg-white rounded-3xl border-2.5 border-[#C7E0FF] shadow-xs overflow-hidden">
-                    <summary class="p-4 bg-[#EBF5FF] cursor-pointer flex items-center justify-between gap-3">
-                        <div>
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="font-display text-base font-bold text-[#0D2B4E]">📘 ${escapeHtml(quiz.title)}</span>
-                                <span class="px-2.5 py-0.5 rounded-full bg-white border border-[#93C5FD] text-[#0066D6] text-[11px] font-black">${escapeHtml(quiz.subject)}</span>
-                                <span class="px-2.5 py-0.5 rounded-full bg-[#ECFCCB] border border-[#BEF264] text-[#3E8708] text-[11px] font-black">${escapeHtml(quiz.class_name)}</span>
-                            </div>
-                            <div class="text-[11px] font-bold text-[#4A688A] mt-0.5">
-                                ${filteredQuestions.length} question(s) • Published ${escapeHtml(quiz.published_at)}
-                            </div>
-                        </div>
-
-                        <label onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border-2 border-[#93C5FD] text-xs font-black text-[#0066D6] cursor-pointer shrink-0">
-                            <input type="checkbox" ${allQuizChecked ? 'checked' : ''} onchange="toggleEntireQuizBank(${quiz.id}, this.checked)" class="w-4 h-4 accent-[#0066D6]">
-                            <span>Select All</span>
-                        </label>
-                    </summary>
-
-                    <div class="p-4 space-y-2.5 border-t border-[#C7E0FF]">
-                        ${filteredQuestions.map(q => {
-                            const meta = TYPE_CONFIG[q.type] || TYPE_CONFIG.multiple_choice;
-                            const isChecked = selectedBankIds.has(q.id);
-                            const preview = buildQuestionPreviewHtml(q);
-
-                            return `
-                                <label class="flex items-start gap-3 p-3 rounded-2xl border-2 ${isChecked ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#E2E8F0] bg-white hover:border-[#38BDF8]'} cursor-pointer">
-                                    <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleBankItem(${q.id})" class="mt-1 w-4 h-4 accent-[#0066D6] shrink-0">
-                                    <div class="flex-1 min-w-0">
-                                        <div class="flex items-center gap-2 mb-1">
-                                            <span class="px-2 py-0.5 rounded-lg text-[11px] font-black" style="background:${meta.bg};color:${meta.color};">
-                                                ${meta.icon} ${meta.label}
-                                            </span>
-                                            <span class="text-[11px] font-black text-[#4A688A]">⭐ ${q.points} XP</span>
-                                        </div>
-                                        <div class="text-sm font-extrabold text-[#0D2B4E]">${escapeHtml(q.prompt)}</div>
-                                        ${preview}
-                                    </div>
-                                </label>
-                            `;
-                        }).join('')}
-                    </div>
-                </details>
-            `;
-        });
-
-        container.innerHTML = html || `
-            <div class="p-8 text-center bg-white rounded-3xl border-3 border-dashed border-[#C7E0FF]">
-                <div class="text-3xl mb-2">🔎</div>
-                <p class="text-sm font-black text-[#0D2B4E]">No questions matched your search filter.</p>
-            </div>`;
+    function updateBankSelectedCount() {
+        document.getElementById('bankSelectedCount').textContent = selectedBankIds.size;
     }
 
     function importSelectedFromBank() {
-        if (!selectedBankIds.size) {
-            alert('Check at least one question from the Question Bank first.');
-            return;
-        }
-
+        if (selectedBankIds.size === 0) return alert('Select at least 1 question from the Question Bank.');
         const container = document.getElementById('questionsContainer');
+
         if (container.children.length === 1) {
-            const firstText = container.querySelector('.q-text-field')?.value.trim();
+            const firstText = container.children[0].querySelector('.q-text-field')?.value.trim();
             if (!firstText) container.innerHTML = '';
         }
 
         QUESTION_BANK.forEach(quiz => {
-            quiz.questions.forEach(q => {
+            (quiz.questions || []).forEach(q => {
                 if (selectedBankIds.has(q.id)) {
-                    addQuestionCard({
-                        id: null,
-                        type: q.type,
-                        prompt: q.prompt,
-                        options: q.options,
-                        correct_answer: q.correct_answer,
-                        correct_answers: q.correct_answers,
-                        matching_pairs: q.matching_pairs,
-                        difficulty: q.difficulty,
-                        points: q.points,
-                        time_limit: q.time_limit,
-                        fromQuiz: quiz.title,
-                    }, true);
+                    addQuestionCard({ ...q, id: null, fromQuiz: quiz.title }, true);
                 }
             });
         });
@@ -2316,58 +2220,54 @@
         markDraftDirty(true);
     }
 
-    document.addEventListener('DOMContentLoaded', function() {
+    /* =========================================================================
+       INITIALIZATION & AUTOMATIC EXIT / INPUT LISTENERS
+       ========================================================================= */
+    document.addEventListener('DOMContentLoaded', () => {
         ensureDraftToken();
-        const wasRestored = restoreDraftSnapshotIfAvailable();
 
-        if (!wasRestored) {
-            if (Array.isArray(INITIAL_QUESTIONS) && INITIAL_QUESTIONS.length > 0) {
+        const form = document.getElementById('manualForm');
+        if (form) {
+            form.addEventListener('input', (e) => {
+                if (e.target && e.target.name === 'target_student_ids[]') return;
+                markDraftDirty();
+            });
+            form.addEventListener('change', (e) => {
+                if (e.target && e.target.name === 'target_student_ids[]') return;
+                markDraftDirty();
+            });
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && !isExplicitSubmit && isDirty) {
+                saveDraftToServer({ useKeepalive: true });
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            if (!isExplicitSubmit && isDirty) {
+                saveDraftToServer({ useKeepalive: true });
+            }
+        });
+
+        const restored = restoreDraftSnapshotIfAvailable();
+
+        if (!restored) {
+            const container = document.getElementById('questionsContainer');
+            if (INITIAL_QUESTIONS && INITIAL_QUESTIONS.length > 0) {
                 INITIAL_QUESTIONS.forEach(q => addQuestionCard(q, true));
             } else {
                 addQuestionCard({ type: 'multiple_choice' }, true);
             }
-            // Record baseline state so closing without making edits does not create duplicate requests
-            persistLocalSnapshot(Date.now());
+            if (activeQuizId) {
+                lastServerSyncMs = Date.now();
+                persistLocalSnapshot(lastServerSyncMs);
+            }
         } else {
-            isDirty = true;
-            saveDraftToServer({ force: true });
+            markDraftDirty(true);
         }
 
-        const manualForm = document.getElementById('manualForm');
-        if (manualForm) {
-            manualForm.addEventListener('input', function(e) {
-                if (e.target.id === 'quizTitleInput' && activeQuizId) {
-                    const heading = document.getElementById('heroQuizHeading');
-                    if (heading) {
-                        heading.textContent = 'Edit Quiz: ' + (e.target.value.trim() || 'Untitled Draft');
-                    }
-                }
-                markDraftDirty(false);
-            });
-
-            manualForm.addEventListener('change', function() {
-                markDraftDirty(true);
-            });
-        }
-
-        // Deduplicated exit save: fires at most once per dirty edit cycle when closing or hiding tab
-        document.addEventListener('visibilitychange', function() {
-            if (document.visibilityState === 'hidden' && !isExplicitSubmit) {
-                clearTimeout(autoSaveDebounceTimer);
-                saveDraftToServer({ useKeepalive: true, force: false });
-            }
-        });
-
-        window.addEventListener('pagehide', function() {
-            if (!isExplicitSubmit) {
-                clearTimeout(autoSaveDebounceTimer);
-                saveDraftToServer({ useKeepalive: true, force: false });
-            }
-        });
-
-        if (PRESELECTED_MODULE_ID && !wasRestored) {
-            openAiGenerator();
-        }
+        handleAssignModeChange(@json($initialAssignMode));
     });
 </script>
 @endpush

@@ -16,7 +16,6 @@ class ClassroomController extends Controller
         $user = Auth::user();
 
         if ($user->isTeacher()) {
-            // Fetch teacher's owned classes with student counts
             $ownedClasses = Classroom::where('teacher_id', $user->id)
                 ->withCount('students')
                 ->with(['quizzes', 'students'])
@@ -25,7 +24,6 @@ class ClassroomController extends Controller
 
             $joinedClasses = collect();
 
-            // Fetch quizzes created for the teacher's classes (eager-load classroom)
             $classIds = $ownedClasses->pluck('id');
             $recentQuizzes = Quiz::with('classroom')
                 ->whereIn('class_id', $classIds)
@@ -33,7 +31,6 @@ class ClassroomController extends Controller
                 ->take(5)
                 ->get();
 
-            // Calculate aggregate student count and published quizzes across all classes
             $totalStudentsCount = $ownedClasses->sum('students_count');
             $activeClassesCount = $ownedClasses->count();
             $publishedQuizzesCount = Quiz::whereIn('class_id', $classIds)
@@ -51,7 +48,6 @@ class ClassroomController extends Controller
                 'publishedQuizzesCount'
             ));
         } else {
-            // Fetch student's joined classes
             $ownedClasses = collect();
             $joinedClasses = $user->joinedClasses()
                 ->withCount('students')
@@ -65,7 +61,7 @@ class ClassroomController extends Controller
                 ->whereNotNull('published_at')
                 ->latest()
                 ->get()
-                ->filter(fn ($q) => $q->isPublished())
+                ->filter(fn ($q) => $q->isPublished() && $q->isAssignedToStudent((int) $user->id))
                 ->take(5)
                 ->values();
 
@@ -80,25 +76,33 @@ class ClassroomController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255',
-            'subject' => 'nullable|string|max:255',
-            'section' => 'nullable|string|max:255',
+            'name'       => 'required|string|max:255',
+            'subject'    => 'required|string|in:Math,English',
+            'class_code' => 'nullable|string|alpha_num|min:4|max:10',
         ]);
 
-        // Generate a unique non-repeating class code
-        do {
-            $code = strtoupper(substr(md5(uniqid(mt_rand(), true)), 0, 8));
+        $requestedCode = strtoupper(trim((string) $request->input('class_code', '')));
+
+        if ($requestedCode !== '') {
             $exists = Classroom::query()
-                ->when(Schema::hasColumn('classes', 'class_code'), fn ($q) => $q->orWhere('class_code', $code))
-                ->when(Schema::hasColumn('classes', 'code'), fn ($q) => $q->orWhere('code', $code))
+                ->when(Schema::hasColumn('classes', 'class_code'), fn ($q) => $q->orWhere('class_code', $requestedCode))
+                ->when(Schema::hasColumn('classes', 'code'), fn ($q) => $q->orWhere('code', $requestedCode))
                 ->exists();
-        } while ($exists);
+
+            if ($exists) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['class_code' => 'That class code is already taken. Click Randomize to generate a unique code.']);
+            }
+            $code = $requestedCode;
+        } else {
+            $code = $this->generateUniqueClassCode();
+        }
 
         $attributes = [
             'teacher_id' => Auth::id(),
-            'name' => trim($request->name),
-            'subject' => filled($request->subject) ? trim($request->subject) : null,
-            'section' => filled($request->section) ? trim($request->section) : null,
+            'name'       => trim($request->name),
+            'subject'    => $request->subject,
         ];
 
         if (Schema::hasColumn('classes', 'class_code')) {
@@ -199,7 +203,7 @@ class ClassroomController extends Controller
 
         $validated = $request->validate([
             'name'        => 'required|string|max:150',
-            'subject'     => 'nullable|string|max:100',
+            'subject'     => 'required|string|in:Math,English',
             'grade_level' => 'nullable|string|max:50',
             'section'     => 'nullable|string|max:100',
             'description' => 'nullable|string|max:1000',
