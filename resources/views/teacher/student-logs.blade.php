@@ -56,14 +56,8 @@
     <!-- Groq AI Struggle Diagnosis Panel (Whole Class, Individual Student, or Single Attempt) -->
     <div id="studentDiagnosisCard" class="bg-gradient-to-r from-[#F4F0FF] via-white to-[#F2FAFF] border-[3px] border-[#C4B5FD] rounded-3xl p-5 shadow-[0_6px_0_#DDD6FE] mb-6">
         <div class="flex flex-col gap-4">
-            <div>
-                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#EDE9FE] text-[#5B21B6] border border-[#C4B5FD] mb-1.5">
-                    🧠 Groq AI Struggle Detection
-                </div>
+            <div>   
                 <h2 class="text-lg font-black text-[#0D2B4E]">Diagnose Class or Student Learning Gaps</h2>
-                <p class="text-xs font-bold text-[#5A7696]">
-                    Pick a <strong>class</strong> and click <strong>🏫 Diagnose Whole Class</strong>, pick a <strong>student</strong> and click <strong>🤖 Diagnose Student</strong>, or click <strong>🔍 Diagnose</strong> on any completed quiz row.
-                </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
@@ -81,7 +75,7 @@
                 <button type="button"
                         onclick="diagnoseWholeClass()"
                         class="h-11 px-4 rounded-xl bg-[#0066D6] hover:bg-[#0052AD] text-white font-black text-sm shadow-[0_4px_0_#004FA8] inline-flex items-center gap-2 transition-all cursor-pointer">
-                    🏫 Diagnose Whole Class
+                    Diagnose Whole Class
                 </button>
 
                 <span class="hidden sm:inline-block h-6 w-[2px] bg-[#DDD6FE] mx-1"></span>
@@ -99,7 +93,7 @@
                 <button type="button"
                         onclick="diagnoseSelectedStudent()"
                         class="h-11 px-4 rounded-xl bg-[#6C5CE7] hover:bg-[#5B4BC4] text-white font-black text-sm shadow-[0_4px_0_#4834D4] inline-flex items-center gap-2 transition-all cursor-pointer">
-                    🤖 Diagnose Student
+                    Diagnose Student
                 </button>
             </div>
         </div>
