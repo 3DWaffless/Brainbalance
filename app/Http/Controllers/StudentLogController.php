@@ -4,9 +4,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Classroom;
+use App\Models\Question;
 use App\Models\QuizAttempt;
 use App\Models\StudentActivityLog;
 use App\Models\User;
+use App\Services\GroqService;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -14,9 +16,17 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 class StudentLogController extends Controller
 {
+    protected GroqService $groqService;
+
+    public function __construct(GroqService $groqService)
+    {
+        $this->groqService = $groqService;
+    }
+
     protected function authorizeTeacher(): void
     {
         $user = auth()->user();
@@ -99,6 +109,196 @@ class StudentLogController extends Controller
         return view('teacher.student-logs', compact('logs', 'students', 'classrooms', 'stats'));
     }
 
+    public function diagnose(Request $request)
+    {
+        $this->authorizeTeacher();
+
+        $request->validate([
+            'attempt_id'   => 'nullable|integer',
+            'student_id'   => 'nullable|integer',
+            'classroom_id' => 'nullable|integer',
+        ]);
+
+        if (!$request->filled('attempt_id') && !$request->filled('student_id')) {
+            return response()->json([
+                'success' => false,
+                'error'   => 'Please select a student or a completed quiz attempt to diagnose.',
+            ], 422);
+        }
+
+        [$classrooms, $ownedClassIds, $students] = $this->getTeacherScope();
+
+        if (empty($ownedClassIds) || !Schema::hasTable('quiz_attempts') || !Schema::hasTable('quizzes')) {
+            return response()->json([
+                'success' => false,
+                'error'   => 'No classroom quiz records are available for diagnosis.',
+            ], 422);
+        }
+
+        $targetClassIds = $ownedClassIds;
+        $scopeParts = [];
+
+        if ($request->filled('classroom_id')) {
+            $requestedClassId = (int) $request->input('classroom_id');
+            if (!in_array($requestedClassId, $ownedClassIds, true)) {
+                return response()->json(['success' => false, 'error' => 'Unauthorized classroom filter.'], 403);
+            }
+            $targetClassIds = [$requestedClassId];
+            $cls = $classrooms->firstWhere('id', $requestedClassId);
+            if ($cls) {
+                $scopeParts[] = $cls->name;
+            }
+        }
+
+        $attemptUserCol = Schema::hasColumn('quiz_attempts', 'user_id') ? 'user_id' : 'student_id';
+
+        $attemptQuery = QuizAttempt::with(['quiz', 'student', 'responses.question'])
+            ->whereHas('quiz', fn ($q) => $q->whereIn('class_id', $targetClassIds));
+
+        $targetStudent = null;
+
+        if ($request->filled('attempt_id')) {
+            $attemptQuery->where('id', (int) $request->input('attempt_id'));
+        } else {
+            $studentId = (int) $request->input('student_id');
+            $targetStudent = $students->firstWhere('id', $studentId);
+            if (!$targetStudent) {
+                return response()->json([
+                    'success' => false,
+                    'error'   => 'That student is not enrolled in your classrooms.',
+                ], 403);
+            }
+            $attemptQuery->where($attemptUserCol, $studentId)->latest()->limit(15);
+        }
+
+        $attempts = $attemptQuery->get();
+
+        if ($attempts->isEmpty()) {
+            $name = $targetStudent ? $this->displayName($targetStudent) : 'This student';
+            return response()->json([
+                'success'     => true,
+                'student'     => $name,
+                'scope'       => !empty($scopeParts) ? implode(' • ', $scopeParts) : 'All Class Quizzes',
+                'wrong_count' => 0,
+                'analysis'    => "{$name} has not completed any quizzes in the selected scope yet.",
+            ]);
+        }
+
+        if (!$targetStudent) {
+            $firstAttempt = $attempts->first();
+            $targetStudent = $firstAttempt->student ?? $students->firstWhere('id', (int) $firstAttempt->{$attemptUserCol});
+        }
+
+        $studentName = $targetStudent ? $this->displayName($targetStudent) : 'Student';
+
+        if ($request->filled('attempt_id') && $attempts->first()->quiz) {
+            $quizTitle = $attempts->first()->quiz->title;
+            $quizSubject = $attempts->first()->quiz->subject;
+            $scopeParts[] = $quizSubject ? "{$quizTitle} ({$quizSubject})" : $quizTitle;
+        } else {
+            $scopeParts[] = $attempts->count() . ' quiz ' . ($attempts->count() === 1 ? 'attempt' : 'attempts');
+        }
+
+        $wrongQuestions = [];
+        $totalResponsesChecked = 0;
+
+        foreach ($attempts as $attempt) {
+            $quizTitle = $attempt->quiz->title ?? 'Quiz';
+            $subject   = $attempt->quiz->subject ?? 'General';
+
+            foreach ($attempt->responses as $resp) {
+                $totalResponsesChecked++;
+                if ($resp->is_correct || !$resp->question) {
+                    continue;
+                }
+
+                $question = $resp->question;
+                $studentGiven = $this->formatStudentSubmittedAnswer($question, $resp);
+                $expectedAns  = $this->formatExpectedAnswer($question);
+
+                $wrongQuestions[] = [
+                    'quiz'           => $quizTitle,
+                    'subject'        => $subject,
+                    'question'       => $question->prompt_text,
+                    'question_type'  => $question->resolved_type,
+                    'difficulty'     => $question->difficulty_level ?? 'easy',
+                    'student_answer' => $studentGiven,
+                    'correct_answer' => $expectedAns,
+                ];
+            }
+        }
+
+        if ($totalResponsesChecked === 0) {
+            return response()->json([
+                'success'     => true,
+                'student'     => $studentName,
+                'scope'       => implode(' • ', $scopeParts),
+                'wrong_count' => 0,
+                'analysis'    => "Per-question answer details were not recorded for {$studentName}'s older quiz attempt(s), so a question-level diagnosis cannot be generated.",
+            ]);
+        }
+
+        $wrongQuestions = array_slice($wrongQuestions, 0, 25);
+        $scopeLabel = implode(' • ', $scopeParts);
+
+        try {
+            $analysis = $this->groqService->analyzeStudentStruggles($wrongQuestions, $studentName, $scopeLabel);
+
+            return response()->json([
+                'success'     => true,
+                'student'     => $studentName,
+                'scope'       => $scopeLabel,
+                'wrong_count' => count($wrongQuestions),
+                'analysis'    => $analysis,
+            ]);
+        } catch (Throwable $e) {
+            return response()->json([
+                'success' => false,
+                'error'   => $e->getMessage(),
+            ], 422);
+        }
+    }
+
+    protected function formatStudentSubmittedAnswer(Question $question, $resp): string
+    {
+        $options = $question->resolved_options;
+
+        if ($resp->selected_index !== null && $resp->selected_index !== '' && isset($options[(int) $resp->selected_index])) {
+            return (string) $options[(int) $resp->selected_index];
+        }
+
+        if ($resp->typed_answer !== null && trim((string) $resp->typed_answer) !== '') {
+            $decoded = json_decode((string) $resp->typed_answer, true);
+            if (is_array($decoded)) {
+                return implode(', ', array_map(fn ($v) => is_scalar($v) ? (string) $v : json_encode($v, JSON_UNESCAPED_UNICODE), $decoded));
+            }
+            return trim((string) $resp->typed_answer);
+        }
+
+        return 'No answer / timed out';
+    }
+
+    protected function formatExpectedAnswer(Question $question): string
+    {
+        $resolved = $question->resolved_correct_answers;
+        if (!empty($resolved)) {
+            $parts = [];
+            foreach ($resolved as $item) {
+                if (is_array($item) && isset($item['left'], $item['right'])) {
+                    $parts[] = "{$item['left']} -> {$item['right']}";
+                } elseif (is_scalar($item)) {
+                    $parts[] = (string) $item;
+                }
+            }
+            if (!empty($parts)) {
+                return implode(', ', $parts);
+            }
+        }
+
+        $raw = (string) ($question->correct_answer ?? '');
+        return $raw !== '' ? $raw : 'See rubric';
+    }
+
     public function export(Request $request)
     {
         $this->authorizeTeacher();
@@ -140,7 +340,6 @@ class StudentLogController extends Controller
         $classMap       = $classrooms->keyBy('id');
         $targetClassIds = $ownedClassIds;
 
-        // If teacher filters by a specific classroom, ensure it belongs to this teacher
         if ($request->filled('classroom_id')) {
             $requestedClassId = (int) $request->input('classroom_id');
             $targetClassIds   = in_array($requestedClassId, $ownedClassIds, true) ? [$requestedClassId] : [];
@@ -153,7 +352,6 @@ class StudentLogController extends Controller
         $studentFk = Schema::hasColumn('class_student', 'user_id') ? 'user_id' : 'student_id';
         $classFk   = Schema::hasColumn('class_student', 'class_id') ? 'class_id' : 'classroom_id';
 
-        // Map each student to the exact target classes they are enrolled in
         $enrollments = DB::table('class_student')
             ->whereIn($classFk, $targetClassIds)
             ->get([$studentFk, $classFk]);
@@ -176,7 +374,6 @@ class StudentLogController extends Controller
         $entries              = collect();
         $loggedSubmissionKeys = [];
 
-        // 1. Class-scoped StudentActivityLog records (opening files, starting quizzes, assignment submissions)
         if (Schema::hasTable('student_activity_logs')) {
             $hasClassCol = Schema::hasColumn('student_activity_logs', 'class_id');
 
@@ -199,7 +396,6 @@ class StudentLogController extends Controller
                 $meta    = is_array($log->metadata) ? $log->metadata : [];
                 $classId = (int) ($log->class_id ?? ($meta['class_id'] ?? 0));
 
-                // Strictly require the activity to belong to the teacher's target class AND a class the student is in
                 if (!$classId || !in_array($classId, $targetClassIds, true)) {
                     continue;
                 }
@@ -215,6 +411,7 @@ class StudentLogController extends Controller
 
                 $entries->push([
                     'id'             => 'log_' . $log->id,
+                    'attempt_id'     => null,
                     'student_id'     => $student->id,
                     'student_name'   => $this->displayName($student),
                     'student_email'  => $student->email,
@@ -231,7 +428,6 @@ class StudentLogController extends Controller
             }
         }
 
-        // 2. Class Quiz Attempts (strictly quizzes belonging to the teacher's target classes)
         if (Schema::hasTable('quiz_attempts') && Schema::hasTable('quizzes') && class_exists(QuizAttempt::class)) {
             $attemptUserCol = Schema::hasColumn('quiz_attempts', 'user_id') ? 'user_id' : 'student_id';
 
@@ -262,10 +458,11 @@ class StudentLogController extends Controller
                 $score     = $attempt->score ?? 0;
                 $total     = $attempt->total_questions ?? $attempt->max_score ?? null;
                 $scoreText = $total ? "{$score}/{$total}" : "{$score} pts";
-                $xpEarned  = $attempt->xp_earned ?? null;
+                $xpEarned  = $attempt->total_xp ?? $attempt->xp_earned ?? null;
 
                 $entries->push([
                     'id'             => 'attempt_' . $attempt->id,
+                    'attempt_id'     => $attempt->id,
                     'student_id'     => $student->id,
                     'student_name'   => $this->displayName($student),
                     'student_email'  => $student->email,
@@ -284,7 +481,6 @@ class StudentLogController extends Controller
             }
         }
 
-        // 3. Class Assignment Submissions (strictly assignments posted in the teacher's target classes)
         if (Schema::hasTable('assignment_submissions') && Schema::hasTable('announcements')) {
             $subStudentCol = Schema::hasColumn('assignment_submissions', 'student_id') ? 'student_id' : 'user_id';
 
@@ -316,7 +512,6 @@ class StudentLogController extends Controller
                     continue;
                 }
 
-                // Avoid duplicate rows if middleware already logged the exact same submission
                 $dedupKey = $sid . '_' . (int) $sub->announcement_id;
                 if (isset($loggedSubmissionKeys[$dedupKey])) {
                     continue;
@@ -331,6 +526,7 @@ class StudentLogController extends Controller
 
                 $entries->push([
                     'id'             => 'submission_' . $sub->id,
+                    'attempt_id'     => null,
                     'student_id'     => $student->id,
                     'student_name'   => $this->displayName($student),
                     'student_email'  => $student->email,
@@ -349,7 +545,6 @@ class StudentLogController extends Controller
             }
         }
 
-        // Apply UI filters
         if ($request->filled('student_id')) {
             $targetId = (int) $request->input('student_id');
             $entries  = $entries->filter(fn ($row) => (int) $row['student_id'] === $targetId);

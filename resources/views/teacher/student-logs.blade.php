@@ -53,12 +53,61 @@
         </div>
     </div>
 
+    <!-- Groq AI Student Struggle Diagnosis Panel -->
+    <div id="studentDiagnosisCard" class="bg-gradient-to-r from-[#F4F0FF] via-white to-[#F2FAFF] border-[3px] border-[#C4B5FD] rounded-3xl p-5 shadow-[0_6px_0_#DDD6FE] mb-6">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#EDE9FE] text-[#5B21B6] border border-[#C4B5FD] mb-1.5">
+                    🧠 Groq AI Struggle Detection
+                </div>
+                <h2 class="text-lg font-black text-[#0D2B4E]">Diagnose Student Learning Gaps</h2>
+                <p class="text-xs font-bold text-[#5A7696]">
+                    Select a student below to analyze their overall quiz performance, or click <strong>🔍 Diagnose</strong> on any completed quiz row in the log table.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <select id="diagnoseStudentSelect"
+                        class="h-11 px-3.5 rounded-xl border-2 border-[#C4B5FD] bg-white font-extrabold text-sm text-[#0D2B4E] min-w-[210px]">
+                    <option value="">Choose a student...</option>
+                    @foreach ($students as $student)
+                        <option value="{{ $student->id }}" @selected((string) request('student_id') === (string) $student->id)>
+                            {{ trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? '')) ?: $student->name }}
+                        </option>
+                    @endforeach
+                </select>
+
+                <button type="button"
+                        onclick="diagnoseSelectedStudent()"
+                        class="h-11 px-4 rounded-xl bg-[#6C5CE7] hover:bg-[#5B4BC4] text-white font-black text-sm shadow-[0_4px_0_#4834D4] inline-flex items-center gap-2 transition-all cursor-pointer">
+                    🤖 Diagnose Student
+                </button>
+            </div>
+        </div>
+
+        <div id="diagnosisResultBox" class="hidden mt-4 p-4 rounded-2xl bg-white border-2 border-[#DDD6FE]">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-[#EDE9FE]">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="diagnosisStudentBadge" class="px-3 py-1 rounded-full bg-[#EDE9FE] text-[#5B21B6] font-black text-xs"></span>
+                    <span id="diagnosisScopeBadge" class="px-3 py-1 rounded-full bg-[#F2FAFF] text-[#0066D6] border border-[#B8E2F8] font-extrabold text-xs"></span>
+                    <span id="diagnosisCountBadge" class="px-2.5 py-1 rounded-full bg-[#FFF7ED] text-[#C2410C] border border-[#FDBA74] font-black text-xs hidden"></span>
+                </div>
+                <button type="button"
+                        onclick="document.getElementById('diagnosisResultBox').classList.add('hidden')"
+                        class="text-xs font-black text-[#64748B] hover:text-[#0D2B4E] cursor-pointer">
+                    ✕ Close
+                </button>
+            </div>
+            <div id="diagnosisResultContent" class="text-sm font-bold text-[#0D2B4E] leading-relaxed whitespace-pre-line"></div>
+        </div>
+    </div>
+
     <!-- Filter Bar -->
     <form method="GET" action="{{ route('teacher.student-logs.index') }}"
           class="bg-white border-[3px] border-[#B3E5FC] rounded-3xl p-4 sm:p-5 shadow-[0_6px_0_#D4F1FC] mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
         <div>
             <label class="block text-[11px] font-black uppercase text-[#3E5A7A] mb-1">My Classroom</label>
-            <select name="classroom_id" class="w-full h-11 px-3 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] font-extrabold text-sm text-[#0D2B4E]">
+            <select name="classroom_id" id="filterClassroomSelect" class="w-full h-11 px-3 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] font-extrabold text-sm text-[#0D2B4E]">
                 <option value="">All My Classrooms</option>
                 @foreach ($classrooms as $classroom)
                     <option value="{{ $classroom->id }}" @selected((string) request('classroom_id') === (string) $classroom->id)>
@@ -125,7 +174,7 @@
                         <th class="py-3.5 px-4">Classroom</th>
                         <th class="py-3.5 px-4">Category</th>
                         <th class="py-3.5 px-4">Class Activity</th>
-                        <th class="py-3.5 px-4">Details</th>
+                        <th class="py-3.5 px-4">Details &amp; Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E0F2FE] text-sm font-bold text-[#0D2B4E]">
@@ -195,6 +244,13 @@
                                             Review
                                         </a>
                                     @endif
+                                    @if (!empty($log['attempt_id']))
+                                        <button type="button"
+                                                onclick="runStudentLogDiagnosis({ attemptId: {{ (int) $log['attempt_id'] }}, studentId: {{ (int) $log['student_id'] }} })"
+                                                class="px-2.5 py-1 rounded-xl bg-[#6C5CE7] hover:bg-[#5B4BC4] text-white text-xs font-black shadow-[0_2px_0_#4834D4] cursor-pointer">
+                                            🔍 Diagnose
+                                        </button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>
@@ -217,3 +273,98 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    function formatDiagnosticMarkdown(rawText) {
+        const escaped = String(rawText ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+
+        return escaped.replace(/\*\*(.+?)\*\*/g, '<strong style="color:#5B21B6; display:inline-block; margin-top:6px;">$1</strong>');
+    }
+
+    function diagnoseSelectedStudent() {
+        const select = document.getElementById('diagnoseStudentSelect');
+        const studentId = select ? select.value : '';
+
+        if (!studentId) {
+            alert('Please select a student first.');
+            if (select) select.focus();
+            return;
+        }
+
+        const classSelect = document.getElementById('filterClassroomSelect');
+        const classroomId = classSelect ? classSelect.value : '';
+
+        runStudentLogDiagnosis({
+            studentId: Number(studentId),
+            classroomId: classroomId ? Number(classroomId) : null
+        });
+    }
+
+    async function runStudentLogDiagnosis({ attemptId = null, studentId = null, classroomId = null }) {
+        const card = document.getElementById('studentDiagnosisCard');
+        const box = document.getElementById('diagnosisResultBox');
+        const content = document.getElementById('diagnosisResultContent');
+        const studentBadge = document.getElementById('diagnosisStudentBadge');
+        const scopeBadge = document.getElementById('diagnosisScopeBadge');
+        const countBadge = document.getElementById('diagnosisCountBadge');
+        const select = document.getElementById('diagnoseStudentSelect');
+
+        if (studentId && select) {
+            select.value = String(studentId);
+        }
+
+        box.classList.remove('hidden');
+        studentBadge.textContent = 'Analyzing...';
+        scopeBadge.textContent = attemptId ? 'Single Quiz Attempt' : 'Student History';
+        countBadge.classList.add('hidden');
+        content.innerHTML = '⏳ <em>Analyzing missed questions and answer patterns with Groq AI...</em>';
+
+        if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        try {
+            const res = await fetch("{{ route('teacher.student-logs.diagnose') }}", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
+                },
+                body: JSON.stringify({
+                    attempt_id: attemptId,
+                    student_id: studentId,
+                    classroom_id: classroomId
+                })
+            });
+
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                studentBadge.textContent = 'Notice';
+                content.innerHTML = `⚠️ <span style="color:#DC2626;">${data.error || data.message || 'Unable to run Groq AI diagnosis.'}</span>`;
+                return;
+            }
+
+            studentBadge.textContent = data.student || 'Student';
+            scopeBadge.textContent = data.scope || (attemptId ? 'Quiz Attempt' : 'All Class Quizzes');
+
+            if (typeof data.wrong_count === 'number' && data.wrong_count > 0) {
+                countBadge.textContent = `${data.wrong_count} missed ${data.wrong_count === 1 ? 'item' : 'items'}`;
+                countBadge.classList.remove('hidden');
+            } else {
+                countBadge.classList.add('hidden');
+            }
+
+            content.innerHTML = formatDiagnosticMarkdown(data.analysis);
+        } catch (err) {
+            studentBadge.textContent = 'Error';
+            content.innerHTML = '⚠️ <span style="color:#DC2626;">A network error occurred while contacting Groq AI.</span>';
+        }
+    }
+</script>
+@endpush

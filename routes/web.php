@@ -87,12 +87,13 @@ Route::middleware('auth')->group(function () {
     // Teacher Student Activity Logs Routes
     Route::get('/teacher/student-logs', [StudentLogController::class, 'index'])->name('teacher.student-logs.index');
     Route::get('/teacher/student-logs/export', [StudentLogController::class, 'export'])->name('teacher.student-logs.export');
+    Route::post('/teacher/student-logs/diagnose', [StudentLogController::class, 'diagnose'])->name('teacher.student-logs.diagnose');
 
     // Quiz Routes
     Route::get('/quiz', [QuizController::class, 'index'])->name('quiz.index');
     Route::get('/quiz/results', [QuizController::class, 'results'])->name('quiz.results');
     Route::post('/quiz/exit', [QuizController::class, 'saveAndExit'])->name('quiz.exit');
-    
+
     // Student Quiz History & Attempt Review
     Route::get('/quizzes/history', [QuizController::class, 'history'])->name('quiz.history');
     Route::get('/quizzes/attempt/{attempt}/review', [QuizController::class, 'review'])->name('quiz.review');
@@ -101,7 +102,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/quiz/create', [QuizController::class, 'create'])->name('quiz.create');
     Route::post('/quiz/generate', [QuizController::class, 'generate'])->name('quiz.generate');
     Route::post('/quiz/store', [QuizController::class, 'store'])->name('quiz.store');
-    
+
     // Student Interactive Quiz Runner Routes (AJAX)
     Route::post('/quiz/start', [QuizController::class, 'start'])
         ->middleware(TrackStudentClassActivity::class)

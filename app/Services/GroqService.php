@@ -364,7 +364,6 @@ class GroqService
             return '';
         }
 
-        // Handle any ZIP-based container (e.g., .epub, .pages, custom archives)
         if (str_starts_with($raw, "PK\x03\x04") && class_exists(ZipArchive::class)) {
             $zip = new ZipArchive();
             if ($zip->open($filePath) === true) {
@@ -386,12 +385,10 @@ class GroqService
             }
         }
 
-        // Try direct UTF-8 / HTML / plain-text interpretation first
         $stripped = preg_replace('#<(script|style)\b[^>]*>.*?</\1>#is', ' ', $raw);
         $stripped = strip_tags(str_replace(['</p>', '</div>', '</tr>', '<br>', '<br/>'], "\n", $stripped));
         $normalized = $this->normalizeToUtf8($stripped);
 
-        // If mostly binary control/replacement characters, extract clean readable runs (e.g., legacy .doc/.xls/.ppt)
         $printableCount = preg_match_all('/[\p{L}\p{N}\s.,?!;:\'"()\-]/u', $normalized);
         $totalLen = max(1, mb_strlen($normalized));
 
@@ -563,7 +560,6 @@ class GroqService
             ? (string) @mime_content_type($filePath)
             : '';
 
-        // 1. Photos / Worksheet Images -> Groq Vision
         $imageExts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'ico', 'avif', 'heic'];
         if (
             in_array($ext, $imageExts, true) ||
@@ -572,7 +568,6 @@ class GroqService
             return $this->generateQuizFromImage($filePath, $ext, $subject, $gradeLevel, $itemCount, $questionType, $cleanTypeCounts, $difficulty);
         }
 
-        // 2. Audio & Video -> Groq Whisper Transcription -> Text Quiz Generator
         $mediaExts = ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'mp4', 'webm', 'mpeg', 'mpga', 'mov', 'avi', 'mkv', 'aac', 'wma', 'opus', '3gp'];
         if (
             in_array($ext, $mediaExts, true) ||
@@ -586,7 +581,6 @@ class GroqService
             return $this->generateQuizFromText($transcript, $subject, $gradeLevel, $itemCount, $questionType, $cleanTypeCounts, $difficulty);
         }
 
-        // 3. Documents, Spreadsheets, Presentations, Markup & Any Other File
         $extractedText = match ($ext) {
             'pdf'               => $this->cachedPdfText($filePath),
             'docx'              => $this->extractTextFromDocx($filePath),
@@ -628,7 +622,6 @@ class GroqService
             return 'data:' . $detectedMime . ';base64,' . base64_encode($imageData);
         }
 
-        // Convert BMP/TIFF/other raster formats to JPEG via GD when available
         if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
             $gdImage = @imagecreatefromstring($imageData);
             if ($gdImage !== false) {
@@ -693,7 +686,6 @@ class GroqService
             Log::warning("Groq Vision Quiz Attempt Failed ({$response->status()}) [Model: {$visionModel}]: {$errorMsg}");
             $lastError = "Groq Vision Error ({$response->status()}) [{$visionModel}]: {$errorMsg}";
 
-            // Stop retrying if the error is due to API key auth or payload size rather than model compatibility
             if (in_array($response->status(), [401, 403, 413], true)) {
                 break;
             }
@@ -855,31 +847,35 @@ class GroqService
         return array_slice($questionsList, 0, $itemCount);
     }
 
-    public function analyzeStudentStruggles(array $wrongQuestionsData, ?string $studentName = null): string
+    public function analyzeStudentStruggles(array $wrongQuestionsData, ?string $studentName = null, ?string $scopeLabel = null): string
     {
         if (empty($this->apiKey)) {
             throw new Exception("GROQ_API_KEY is missing in your .env file.");
         }
 
         if (empty($wrongQuestionsData)) {
-            return "Great news! All questions were answered correctly. No learning gaps were detected.";
+            $who = $studentName ?: 'This student';
+            return "Great news! {$who} answered all recorded questions correctly. No learning gaps were detected.";
         }
 
         $activeModel = $this->resolveModel();
         $targetAudience = $studentName ? "for student '{$studentName}'" : "for the class";
+        if ($scopeLabel) {
+            $targetAudience .= " ({$scopeLabel})";
+        }
 
-        $prompt = "You are BrainBalance AI, a helpful elementary school teaching assistant.\n" .
+        $prompt = "You are BrainBalance AI, a helpful elementary school (Grades 1–6) teaching assistant.\n" .
                   "Review these questions that were answered INCORRECTLY {$targetAudience}:\n\n" .
-                  json_encode($wrongQuestionsData, JSON_PRETTY_PRINT) . "\n\n" .
-                  "Give a brief, plain-language summary for the teacher using ONLY these 3 short sections:\n\n" .
+                  json_encode($wrongQuestionsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n\n" .
+                  "Give a brief, plain-language diagnostic summary for the teacher using ONLY these 3 short sections:\n\n" .
                   "**Topics Missed**\n" .
-                  "• 1–2 short bullet points naming the exact concepts struggled with.\n\n" .
+                  "• 1–2 short bullet points naming the exact concepts or skills struggled with.\n\n" .
                   "**Why It Happened**\n" .
-                  "• 1–2 short bullet points explaining the likely mistake in simple terms.\n\n" .
+                  "• 1–2 short bullet points explaining the specific misconception based on what the student answered versus the expected answer.\n\n" .
                   "**Next Steps**\n" .
-                  "• 2 quick, practical classroom tips or practice ideas to help.\n\n" .
+                  "• 2 quick, practical classroom tips or targeted practice activities for the teacher.\n\n" .
                   "STRICT FORMATTING RULES:\n" .
-                  "- Keep the entire response under 130 words.\n" .
+                  "- Keep the entire response under 150 words.\n" .
                   "- NEVER use tables, grids, pipes (|), or + and - border lines.\n" .
                   "- Use simple bullet points (•) and plain sentences only.";
 
@@ -888,7 +884,7 @@ class GroqService
             'messages' => [
                 [
                     'role'    => 'system',
-                    'content' => 'You are BrainBalance AI. Write short, simple, encouraging teacher summaries using bullet points only. Never draw tables or ASCII grids.'
+                    'content' => 'You are BrainBalance AI. Write short, simple, encouraging teacher diagnostic summaries using bullet points only. Never draw tables or ASCII grids.'
                 ],
                 [
                     'role'    => 'user',
