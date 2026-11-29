@@ -251,22 +251,6 @@
     .btn-kid-play:hover { transform: translateY(-2px); box-shadow: 0 9px 0 #3E8708; }
     .btn-kid-play:active { transform: translateY(4px); box-shadow: 0 3px 0 #3E8708; }
 
-    .kid-completion-banner {
-        background: linear-gradient(135deg, #ECFCCB 0%, #EBF5FF 55%, #FFF7ED 100%);
-        border: 3px solid #68CC18;
-        border-radius: 22px;
-        padding: 18px 20px;
-        margin-top: 16px;
-        margin-bottom: 18px;
-        box-shadow: 0 5px 0 #BEF264;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 14px;
-        animation: popInCard 0.25s ease;
-    }
-
     .kid-attempts-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -282,11 +266,6 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
-    }
-    .kid-attempt-card.latest-highlight {
-        background: linear-gradient(180deg, #F0FDF4 0%, #F4FAFF 100%);
-        border-color: #22C55E;
-        box-shadow: 0 5px 0 #86EFAC;
     }
 
     /* =========================================================
@@ -339,15 +318,6 @@
         flex-wrap: wrap;
         gap: 7px;
     }
-    .level-badge {
-        font-size: 11.5px;
-        font-weight: 900;
-        padding: 5px 11px;
-        border-radius: 50px;
-    }
-    .level-easy   { background: #ECFCCB; color: #365314; border: 2px solid #84CC16; }
-    .level-medium { background: #E0F7FC; color: #0E7490; border: 2px solid #1DC4DF; }
-    .level-hard   { background: #FFF7ED; color: #9A3412; border: 2px solid #FF8400; }
 
     .streak-badge {
         background: #FFF7ED;
@@ -466,7 +436,6 @@
         box-shadow: 0 3px 0 #BAE6FD;
     }
 
-    /* Choice Buttons (Multiple Choice & Multiple Select) */
     .kid-options-stack {
         display: flex;
         flex-direction: column;
@@ -518,20 +487,19 @@
     .letter-2 { background: #ECFCCB; color: #365314; border: 2px solid #A3E635; }
     .letter-3 { background: #FFF7ED; color: #C2410C; border: 2px solid #FDBA74; }
 
-    .option-btn.correct-choice {
+    .correct-choice {
         background: #DCFCE7 !important;
         border-color: #22C55E !important;
         color: #14532D !important;
         box-shadow: 0 5px 0 #16A34A !important;
     }
-    .option-btn.wrong-choice {
+    .wrong-choice {
         background: #FFE4E6 !important;
         border-color: #F43F5E !important;
         color: #881337 !important;
         box-shadow: 0 5px 0 #E11D48 !important;
     }
 
-    /* True / False Battle Cards */
     .tf-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -566,7 +534,6 @@
         box-shadow: 0 6px 0 #D96B00;
     }
 
-    /* Interactive Matching Tiles */
     .match-board-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -597,7 +564,6 @@
         transform: scale(1.02);
     }
 
-    /* Inline Fill-in-the-Blank Slots */
     .inline-blank-input {
         display: inline-block;
         min-width: 110px;
@@ -619,7 +585,6 @@
         background: #EBF5FF;
     }
 
-    /* Short Answer & Essay Inputs */
     .kid-typed-input {
         width: 100%;
         padding: 15px 18px;
@@ -633,7 +598,6 @@
     }
     .kid-typed-input:focus { border-color: #0066D6; background: #FFF; }
 
-    /* Friendly Feedback Banner */
     .feedback-banner {
         padding: 14px 18px;
         border-radius: 18px;
@@ -656,7 +620,6 @@
         box-shadow: 0 4px 0 #FCD34D;
     }
 
-    /* Confetti Particles */
     .confetti-piece {
         position: absolute;
         width: 10px;
@@ -676,20 +639,13 @@
 @php
     $questionCount = $quiz->questions_count ?? $quiz->questions->count();
     $isPublished = $quiz->isPublished();
-    $maxAttempts = $quiz->max_attempts ? (int) $quiz->max_attempts : null;
+    $isSpecialExam = !empty($quiz->target_student_ids);
 @endphp
 
-<div class="mb-5 flex items-center justify-between flex-wrap gap-3">
+<div class="mb-5">
     <a href="{{ route('quiz.index') }}" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border-2 border-[#B8E2F8] bg-white text-[#0066D6] font-black text-xs hover:bg-[#F2FAFF] transition-all shadow-2xs">
         &larr; Back to Quizzes
     </a>
-
-    @if(\Illuminate\Support\Facades\Route::has('quiz.history'))
-        <a href="{{ route('quiz.history', Auth::user()->isStudent() ? [] : ['quiz_id' => $quiz->id]) }}"
-           class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl border-2 border-[#93C5FD] bg-[#EBF5FF] text-[#0066D6] font-black text-xs hover:bg-[#DBEAFE] transition-all shadow-2xs">
-            📜 {{ Auth::user()->isStudent() ? 'My Full Quiz History' : 'All Student Performance Logs' }}
-        </a>
-    @endif
 </div>
 
 @if(Auth::user()->isStudent())
@@ -698,10 +654,8 @@
     ========================================================= --}}
     @php
         $userAttemptsCount = $attempts->count();
-        $remainingAttempts = $maxAttempts !== null ? max(0, $maxAttempts - $userAttemptsCount) : null;
-        $canAttempt = $maxAttempts === null || $userAttemptsCount < $maxAttempts;
+        $canAttempt = !$quiz->max_attempts || $userAttemptsCount < $quiz->max_attempts;
         $bestScore = $attempts->max('score');
-        $completedSummary = session('quiz_completed_summary');
     @endphp
 
     <div class="kid-hero-banner">
@@ -716,13 +670,8 @@
                     <div class="kid-stat-pill">
                         <span>❓</span> {{ $questionCount }} {{ Str::plural('Challenge', $questionCount) }}
                     </div>
-                    <div class="kid-stat-pill" style="{{ !$canAttempt ? 'background:#FFF1F2; border-color:#FECDD3; color:#BE123C;' : '' }}">
-                        <span>🔄</span>
-                        @if($maxAttempts !== null)
-                            {{ $userAttemptsCount }} / {{ $maxAttempts }} {{ Str::plural('Attempt', $maxAttempts) }} Used
-                        @else
-                            {{ $userAttemptsCount }} {{ Str::plural('Attempt', $userAttemptsCount) }} (Unlimited)
-                        @endif
+                    <div class="kid-stat-pill">
+                        <span>🔄</span> {{ $quiz->max_attempts ? ($userAttemptsCount . ' / ' . $quiz->max_attempts . ' Tries') : 'Unlimited Tries' }}
                     </div>
                     @if($bestScore !== null)
                         <div class="kid-stat-pill" style="background: #FEF9C3; border-color: #FACC15;">
@@ -740,62 +689,24 @@
             <div>
                 @if($canAttempt)
                     <button type="button" class="btn-kid-play" onclick="startQuiz({{ $quiz->id }})">
-                        <span style="font-size: 24px;">🚀</span> {{ $userAttemptsCount > 0 ? 'Play Again!' : "Let's Play!" }}
+                        <span style="font-size: 24px;">🚀</span> Let's Play!
                     </button>
-                    @if($remainingAttempts !== null)
-                        <div style="text-align: center; font-size: 11.5px; font-weight: 800; color: #365314; margin-top: 6px;">
-                            {{ $remainingAttempts }} {{ Str::plural('try', $remainingAttempts) }} remaining
-                        </div>
-                    @endif
                 @else
-                    <div style="background: #FFF1F2; border: 3px solid #FDA4AF; color: #BE123C; padding: 16px 24px; border-radius: 20px; font-weight: 900; font-size: 14px; text-align: center; box-shadow: 0 5px 0 #FECDD3;">
-                        🔒 Max Attempts Reached ({{ $userAttemptsCount }}/{{ $maxAttempts }})
-                        <div style="font-size: 11.5px; font-weight: 700; color: #881337; margin-top: 4px;">
-                            You can no longer submit new answers for this quiz.
-                        </div>
+                    <div style="background: #F1F5F9; border: 3px solid #CBD5E1; color: #64748B; padding: 16px 24px; border-radius: 20px; font-weight: 900; font-size: 14px; text-align: center;">
+                        🎉 All Tries Completed!
                     </div>
                 @endif
             </div>
         </div>
     </div>
 
-    <div class="quiz-detail-card" id="studentScoreboardCard">
+    <div class="quiz-detail-card">
         <h3 class="font-display" style="font-size: 20px; font-weight: 700; color: #0D2B4E; margin: 0 0 6px 0;">
-            🌟 Your Scoreboard &amp; Attempt History
+            🌟 Your Scoreboard
         </h3>
         <p style="font-size: 13px; font-weight: 700; color: #5A7696; margin: 0;">
-            Solve puzzles, match pairs, build combo streaks, and track every saved score and completion time below!
+            Solve puzzles, match pairs, build combo streaks, and unlock treasure chest medals!
         </p>
-
-        @if(is_array($completedSummary))
-            @php
-                $sumAcc = (int) round($completedSummary['accuracy'] ?? 0);
-                $sumTrophy = $sumAcc >= 80 ? '🏆' : ($sumAcc >= 50 ? '🌟' : '🎈');
-                $sumTitle = $sumAcc >= 80 ? 'Amazing Job, Superstar!' : 'Great Effort! Quest Complete!';
-                $sumTime = (int) ($completedSummary['time_taken_seconds'] ?? 0);
-            @endphp
-            <div class="kid-completion-banner">
-                <div style="display: flex; align-items: center; gap: 14px;">
-                    <span style="font-size: 42px;">{{ $sumTrophy }}</span>
-                    <div>
-                        <div style="font-family: 'Fredoka', 'Nunito', sans-serif; font-size: 19px; font-weight: 700; color: #0D2B4E;">
-                            {{ $sumTitle }}
-                        </div>
-                        <div style="font-size: 13px; font-weight: 800; color: #365314; margin-top: 2px;">
-                            Score: <strong>{{ $completedSummary['score'] ?? 0 }} / {{ $completedSummary['total'] ?? $questionCount }}</strong> ({{ $sumAcc }}%)
-                            &bull; ⏱️ {{ floor($sumTime / 60) }}m {{ $sumTime % 60 }}s
-                            &bull; ⭐ +{{ $completedSummary['total_xp'] ?? 0 }} XP
-                            &bull; 🔥 {{ $completedSummary['max_streak'] ?? 0 }} Best Streak
-                        </div>
-                    </div>
-                </div>
-                @if(!empty($completedSummary['attempt_id']) && \Illuminate\Support\Facades\Route::has('quiz.review'))
-                    <a href="{{ route('quiz.review', $completedSummary['attempt_id']) }}" class="btn-tactile-primary text-xs py-2.5 px-4">
-                        📊 Review Answers
-                    </a>
-                @endif
-            </div>
-        @endif
 
         @if($attempts->isEmpty())
             <div style="text-align: center; padding: 36px 16px; background: #F4FAFF; border: 2.5px dashed #38BDF8; border-radius: 20px; margin-top: 16px;">
@@ -811,25 +722,19 @@
                     @php
                         $pct = round(($att->score / max(1, $att->total_questions)) * 100);
                         $medal = $pct >= 90 ? '🥇' : ($pct >= 70 ? '🥈' : '⭐');
-                        $isJustFinished = is_array($completedSummary) && (int) ($completedSummary['attempt_id'] ?? 0) === (int) $att->id;
-                        $secs = (int) ($att->time_taken_seconds ?? 0);
                     @endphp
-                    <div class="kid-attempt-card {{ $isJustFinished ? 'latest-highlight' : '' }}">
+                    <div class="kid-attempt-card">
                         <div>
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                                 <span style="font-size: 11px; font-weight: 900; color: #0066D6; text-transform: uppercase;">
-                                    Attempt #{{ $attempts->count() - $index }}{{ $maxAttempts ? ' of ' . $maxAttempts : '' }}
-                                    @if($isJustFinished)
-                                        <span style="margin-left: 4px; background: #22C55E; color: #fff; padding: 2px 7px; border-radius: 999px; font-size: 10px;">NEW</span>
-                                    @endif
+                                    Try #{{ $attempts->count() - $index }}
                                 </span>
                                 <span style="font-size: 22px;">{{ $medal }}</span>
                             </div>
                             <div style="font-size: 22px; font-weight: 900; color: #0D2B4E;">
                                 {{ $att->score }} / {{ $att->total_questions }} <span style="font-size: 14px; color: #16A34A;">({{ $pct }}%)</span>
                             </div>
-                            <div style="display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; font-weight: 800; color: #475569; margin-top: 8px;">
-                                <span>⏱️ {{ floor($secs / 60) }}m {{ $secs % 60 }}s</span>
+                            <div style="display: flex; gap: 10px; font-size: 12px; font-weight: 800; color: #475569; margin-top: 8px;">
                                 <span>⭐ +{{ $att->total_xp }} XP</span>
                                 <span>🔥 {{ $att->max_streak }} Streak</span>
                             </div>
@@ -864,20 +769,14 @@
     {{-- =========================================================
          TEACHER / ADMIN VIEW
     ========================================================= --}}
-    @php
-        $totalAttempts = $attempts->count();
-        $avgAccuracy = $totalAttempts > 0
-            ? round($attempts->avg(fn ($a) => ($a->score / max(1, $a->total_questions)) * 100), 1)
-            : 0;
-        $highestScore = $attempts->max('score') ?? 0;
-        $avgSeconds = $totalAttempts > 0 ? (int) round($attempts->avg('time_taken_seconds')) : 0;
-    @endphp
-
     <div class="quiz-detail-card {{ !$isPublished ? 'is-draft' : '' }}">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;">
             <div>
                 <div class="flex items-center gap-2 flex-wrap mb-3">
                     <span class="badge-pill">{{ strtoupper($quiz->subject ?? 'General') }}</span>
+                    @if($isSpecialExam)
+                        <span class="status-pill-draft">🌟 Special Exam</span>
+                    @endif
                     @if($isPublished)
                         <span class="status-pill-published">🟢 Published</span>
                     @else
@@ -918,112 +817,6 @@
                 </a>
             </div>
         </div>
-    </div>
-
-    <div class="quiz-detail-card">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
-            <div>
-                <h3 style="font-size: 16px; font-weight: 900; color: #0D2B4E; margin: 0;">📊 Student Performance &amp; Attempt Logs</h3>
-                <p style="font-size: 12.5px; font-weight: 700; color: #5A7696; margin: 4px 0 0 0;">
-                    Track every student's score, completion time, attempt count, and question-by-question responses.
-                </p>
-            </div>
-            @if($attempts->isNotEmpty())
-                <button type="button" class="btn-ai-analyze" onclick="analyzeStruggles(null)">
-                    🤖 Analyze Class Struggles (Groq AI)
-                </button>
-            @endif
-        </div>
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin-bottom: 18px;">
-            <div style="background:#F4FAFF; border:2px solid #B8E2F8; border-radius:16px; padding:12px 14px;">
-                <div style="font-size:11px; font-weight:900; color:#4A688A; text-transform:uppercase;">Total Submissions</div>
-                <div style="font-size:22px; font-weight:900; color:#0D2B4E; margin-top:2px;">{{ $totalAttempts }}</div>
-            </div>
-            <div style="background:#F0FDF4; border:2px solid #86EFAC; border-radius:16px; padding:12px 14px;">
-                <div style="font-size:11px; font-weight:900; color:#166534; text-transform:uppercase;">Class Average</div>
-                <div style="font-size:22px; font-weight:900; color:#15803D; margin-top:2px;">{{ $avgAccuracy }}%</div>
-            </div>
-            <div style="background:#FFFBEB; border:2px solid #FDE68A; border-radius:16px; padding:12px 14px;">
-                <div style="font-size:11px; font-weight:900; color:#92400E; text-transform:uppercase;">Highest Score</div>
-                <div style="font-size:22px; font-weight:900; color:#B45309; margin-top:2px;">{{ $highestScore }} / {{ $questionCount }}</div>
-            </div>
-            <div style="background:#EFF6FF; border:2px solid #93C5FD; border-radius:16px; padding:12px 14px;">
-                <div style="font-size:11px; font-weight:900; color:#1E40AF; text-transform:uppercase;">Avg. Time Spent</div>
-                <div style="font-size:22px; font-weight:900; color:#0066D6; margin-top:2px;">{{ floor($avgSeconds / 60) }}m {{ $avgSeconds % 60 }}s</div>
-            </div>
-        </div>
-
-        <div class="ai-analysis-box" id="aiAnalysisBox">
-            <div class="ai-analysis-header">
-                <span>🧠 Groq AI Diagnostic Insight</span>
-                <span id="aiAnalysisTarget" style="font-size: 12px; background: #E2D9FF; padding: 2px 8px; border-radius: 6px;"></span>
-            </div>
-            <div class="ai-analysis-content" id="aiAnalysisContent"></div>
-        </div>
-
-        @if($attempts->isEmpty())
-            <p style="font-size: 13px; color: #888; font-weight: 700;">No attempt history recorded yet.</p>
-        @else
-            @php
-                $attemptCountsByStudent = $attempts->groupBy('student_id')->map->count();
-            @endphp
-            <div style="overflow-x: auto;">
-                <table class="attempts-table">
-                    <thead>
-                        <tr>
-                            <th>Student Name</th>
-                            <th>Attempts Used</th>
-                            <th>Score</th>
-                            <th>XP Earned</th>
-                            <th>Max Streak</th>
-                            <th>Time Spent</th>
-                            <th>Date</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach($attempts as $att)
-                            @php
-                                $studentTotalTries = $attemptCountsByStudent[$att->student_id] ?? 1;
-                                $pct = round(($att->score / max(1, $att->total_questions)) * 100);
-                            @endphp
-                            <tr>
-                                <td style="font-weight: 800;">
-                                    {{ trim(($att->student->first_name ?? '') . ' ' . ($att->student->last_name ?? '')) ?: ($att->student->name ?? 'Student #' . $att->student_id) }}
-                                </td>
-                                <td style="font-weight: 800; color: #475569;">
-                                    {{ $studentTotalTries }}{{ $maxAttempts ? ' / ' . $maxAttempts : '' }}
-                                </td>
-                                <td style="font-weight: 800;">
-                                    <span style="color: {{ $pct >= 70 ? '#10B981' : '#EF4444' }};">
-                                        {{ $att->score }} / {{ $att->total_questions }}
-                                    </span>
-                                    ({{ $pct }}%)
-                                </td>
-                                <td style="font-weight: 800; color: #0066D6;">+{{ $att->total_xp }} XP</td>
-                                <td style="font-weight: 800;">🔥 {{ $att->max_streak }}</td>
-                                <td>{{ floor(($att->time_taken_seconds ?? 0) / 60) }}m {{ ($att->time_taken_seconds ?? 0) % 60 }}s</td>
-                                <td>{{ $att->created_at->format('M d, Y h:i A') }}</td>
-                                <td>
-                                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                                        @if(\Illuminate\Support\Facades\Route::has('quiz.review'))
-                                            <a href="{{ route('quiz.review', $att->id) }}"
-                                               style="background:#EBF5FF; color:#0066D6; border:1.5px solid #93C5FD; padding:4px 10px; border-radius:10px; font-size:11px; font-weight:900; text-decoration:none; display:inline-flex; align-items:center;">
-                                                📋 View Log
-                                            </a>
-                                        @endif
-                                        <button type="button" class="btn-ai-analyze" style="padding: 4px 10px; font-size: 11px;" onclick="analyzeStruggles({{ $att->id }})">
-                                            🔍 Analyze Student
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        @endif
     </div>
 
     <div class="quiz-detail-card">
@@ -1104,6 +897,65 @@
             <p style="font-size: 13px; color: #888; font-weight: 700;">No questions added to this quiz yet.</p>
         @endforelse
     </div>
+
+    <div class="quiz-detail-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+            <h3 style="font-size: 16px; font-weight: 900; color: #0D2B4E;">Student Attempt Records &amp; Scores</h3>
+            @if($attempts->isNotEmpty())
+                <button type="button" class="btn-ai-analyze" onclick="analyzeStruggles(null)">
+                    🤖 Analyze Class Struggles (Groq AI)
+                </button>
+            @endif
+        </div>
+
+        <div class="ai-analysis-box" id="aiAnalysisBox">
+            <div class="ai-analysis-header">
+                <span>🧠 Groq AI Diagnostic Insight</span>
+                <span id="aiAnalysisTarget" style="font-size: 12px; background: #E2D9FF; padding: 2px 8px; border-radius: 6px;"></span>
+            </div>
+            <div class="ai-analysis-content" id="aiAnalysisContent"></div>
+        </div>
+
+        @if($attempts->isEmpty())
+            <p style="font-size: 13px; color: #888; font-weight: 700;">No attempt history recorded yet.</p>
+        @else
+            <table class="attempts-table">
+                <thead>
+                    <tr>
+                        <th>Student Name</th>
+                        <th>Score</th>
+                        <th>XP Earned</th>
+                        <th>Max Streak</th>
+                        <th>Time Spent</th>
+                        <th>Date</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($attempts as $att)
+                        <tr>
+                            <td style="font-weight: 800;">{{ $att->student->first_name ?? 'Student' }} {{ $att->student->last_name ?? '' }}</td>
+                            <td style="font-weight: 800;">
+                                <span style="color: {{ ($att->score / max(1, $att->total_questions)) >= 0.7 ? '#10B981' : '#EF4444' }};">
+                                    {{ $att->score }} / {{ $att->total_questions }}
+                                </span>
+                                ({{ round(($att->score / max(1, $att->total_questions)) * 100) }}%)
+                            </td>
+                            <td style="font-weight: 800; color: #0066D6;">+{{ $att->total_xp }} XP</td>
+                            <td style="font-weight: 800;">🔥 {{ $att->max_streak }}</td>
+                            <td>{{ floor(($att->time_taken_seconds ?? 0) / 60) }}m {{ ($att->time_taken_seconds ?? 0) % 60 }}s</td>
+                            <td>{{ $att->created_at->format('M d, Y h:i A') }}</td>
+                            <td>
+                                <button type="button" class="btn-ai-analyze" style="padding: 4px 10px; font-size: 11px;" onclick="analyzeStruggles({{ $att->id }})">
+                                    🔍 Analyze Student
+                                </button>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+    </div>
 @endif
 @endsection
 
@@ -1149,16 +1001,6 @@
 
 @if(Auth::user()->isStudent())
 <script>
-    const completedBadgesFromSession = @json(data_get(session('quiz_completed_summary'), 'new_badges', []));
-
-    document.addEventListener('DOMContentLoaded', () => {
-        if (Array.isArray(completedBadgesFromSession) && completedBadgesFromSession.length > 0 && window.showBrainBalanceToast) {
-            completedBadgesFromSession.forEach((badgeAlert, idx) => {
-                window.showBrainBalanceToast(badgeAlert, 4000 + (idx * 350));
-            });
-        }
-    });
-
     let currentQuizId = null;
     let currentQuestionData = null;
     let countdownInterval = null;
@@ -1168,10 +1010,9 @@
     let isSubmitting = false;
     let sharedAudioCtx = null;
 
-    // Interactive state for multi-select & matching
     let selectedMultiIndices = new Set();
     let activeMatchLeftIdx = null;
-    let matchedRightByLeft = {}; // { leftIdx: rightText }
+    let matchedRightByLeft = {};
 
     const optionLetters = ['A', 'B', 'C', 'D', 'E', 'F'];
     const matchPalette = [
@@ -1283,9 +1124,6 @@
             if (!res.ok) {
                 alert(data.error || 'Failed to start quiz.');
                 modal.classList.remove('active');
-                if (res.status === 403) {
-                    window.location.reload();
-                }
                 return;
             }
             renderQuestion(data);
@@ -1340,9 +1178,7 @@
         const timerInner = document.getElementById('timerBarInner');
         if (!timerText || !timerInner) return;
 
-        const mins = Math.floor(timeLeft / 60);
-        const secs = timeLeft % 60;
-        timerText.textContent = mins > 0 ? `${mins}:${String(secs).padStart(2, '0')}` : `${timeLeft}s`;
+        timerText.textContent = `${timeLeft}s`;
         const percentage = Math.max(0, (timeLeft / maxTimeAllowed) * 100);
         timerInner.style.width = `${percentage}%`;
 
@@ -1443,12 +1279,6 @@
         const qType = data.question.type || 'multiple_choice';
         const progressPercent = Math.round((data.question_number / data.total_questions) * 100);
 
-        const diffLevel = (data.question.difficulty || data.level || 'easy').toLowerCase();
-        let levelClass = 'level-easy';
-        let levelLabel = '🌱 Sprout Level';
-        if (diffLevel === 'hard') { levelClass = 'level-hard'; levelLabel = '🚀 Super Level'; }
-        else if (diffLevel === 'medium') { levelClass = 'level-medium'; levelLabel = '⚡ Explorer Level'; }
-
         const currentStreak = data.current_streak || 0;
         let streakMultiplierText = '';
         if (currentStreak >= 5) streakMultiplierText = ' • 2x Boost!';
@@ -1475,7 +1305,6 @@
         let html = `
             <div class="kid-hud-bar">
                 <div class="kid-hud-pills">
-                    <span class="level-badge ${levelClass}">${levelLabel}</span>
                     <span class="streak-badge">🔥 ${currentStreak} in a row${streakMultiplierText}</span>
                     <span class="xp-badge">⭐ ${data.total_xp || 0} Stars</span>
                 </div>
@@ -1617,12 +1446,74 @@
         startTimer(data.question.time_limit || 30);
     }
 
+    function applyAnswerVisualHighlights(selectedIndex, wasCorrect) {
+        const resultClass = wasCorrect ? 'correct-choice' : 'wrong-choice';
+
+        if (selectedIndex !== null) {
+            const btn = document.getElementById(`opt-btn-${selectedIndex}`);
+            if (btn) btn.classList.add(resultClass);
+            return;
+        }
+
+        if (selectedMultiIndices.size > 0) {
+            selectedMultiIndices.forEach(idx => {
+                const btn = document.getElementById(`opt-btn-${idx}`);
+                if (btn) btn.classList.add(resultClass);
+            });
+        }
+
+        document.querySelectorAll('.match-tile[data-paired-left], .match-left-node').forEach(tile => {
+            if (tile.dataset.pairedLeft !== undefined || matchedRightByLeft[tile.dataset.leftIdx] !== undefined) {
+                tile.classList.add(resultClass);
+            }
+        });
+
+        document.querySelectorAll('.blank-slot-field, #typedAnswer').forEach(field => {
+            field.classList.add(resultClass);
+            field.disabled = true;
+        });
+    }
+
+    function buildUnlockedBadgesHtml(badges) {
+        if (!Array.isArray(badges) || badges.length === 0) return '';
+
+        const itemsHtml = badges.map(b => {
+            const name = escapeHtml(b.name || b.title || (typeof b === 'string' ? b : 'Achievement Medal'));
+            const desc = escapeHtml(b.description || b.message || 'Unlocked for completing this quiz!');
+            const imgHtml = b.image_url
+                ? `<img src="${escapeHtml(b.image_url)}" alt="${name}" style="width:44px; height:44px; object-fit:contain;">`
+                : `<span style="font-size:32px;">🏅</span>`;
+
+            return `
+                <div style="display:flex; align-items:center; gap:12px; background:#FFFFFF; border:2px solid #FACC15; border-radius:16px; padding:10px 14px; text-align:left; margin-top:8px;">
+                    <div style="width:48px; height:48px; border-radius:12px; background:#FEF9C3; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                        ${imgHtml}
+                    </div>
+                    <div>
+                        <div style="font-size:14px; font-weight:900; color:#0D2B4E;">${name}</div>
+                        <div style="font-size:12px; font-weight:700; color:#64748B;">${desc}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div style="background: linear-gradient(135deg, #FEF9C3, #FFF7ED); border: 3px solid #FACC15; border-radius: 20px; padding: 14px 16px; margin-bottom: 18px; box-shadow: 0 4px 0 #FDE047;">
+                <div style="font-size: 12px; font-weight: 900; color: #92400E; text-transform: uppercase; letter-spacing: 0.6px;">
+                    🎉 New Badge Unlocked!
+                </div>
+                ${itemsHtml}
+            </div>
+        `;
+    }
+
     async function submitAnswer(selectedIndex, isTimeout = false) {
         if (isSubmitting) return;
         isSubmitting = true;
         clearInterval(countdownInterval);
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 
+        const container = document.getElementById('quizContainer');
         const feedbackContainer = document.getElementById('feedbackContainer');
         const typedInput = document.getElementById('typedAnswer');
         const typedAnswer = typedInput ? typedInput.value : null;
@@ -1656,26 +1547,19 @@
             if (!res.ok) {
                 alert(data.message || data.error || 'Submission failed.');
                 isSubmitting = false;
-                if (res.status === 403) {
-                    window.location.reload();
-                }
                 return;
             }
 
             const wasCorrect = Boolean(data.was_correct);
-
-            if (selectedIndex !== null) {
-                const btn = document.getElementById(`opt-btn-${selectedIndex}`);
-                if (btn) btn.classList.add(wasCorrect ? 'correct-choice' : 'wrong-choice');
-            }
+            applyAnswerVisualHighlights(selectedIndex, wasCorrect);
 
             if (feedbackContainer) {
                 if (isTimeout) {
                     playSound('wrong');
-                    feedbackContainer.innerHTML = `<div class="feedback-banner feedback-wrong">⏰ Time's up! ${data.finished ? 'Saving your scoreboard...' : "Let's try the next one!"}</div>`;
+                    feedbackContainer.innerHTML = `<div class="feedback-banner feedback-wrong">⏰ Time's up! Let's try the next one!</div>`;
                 } else if (wasCorrect) {
                     playSound('correct');
-                    launchConfetti(data.finished ? 42 : 20);
+                    launchConfetti(20);
                     const cheer = encouragingCheers[Math.floor(Math.random() * encouragingCheers.length)];
                     const multMsg = (data.multiplier && data.multiplier > 1) ? ` (${data.multiplier}x Bonus!)` : '';
                     feedbackContainer.innerHTML = `<div class="feedback-banner feedback-correct">${cheer} +${data.earned_xp || 0} Stars${multMsg}</div>`;
@@ -1688,11 +1572,51 @@
 
             setTimeout(() => {
                 if (data.finished) {
-                    window.location.href = data.redirect_url || window.location.href;
+                    playSound('correct');
+                    launchConfetti(42);
+                    const summary = data.summary || {};
+                    const acc = Math.round(summary.accuracy || 0);
+                    const trophyEmoji = acc >= 80 ? '🏆' : (acc >= 50 ? '🌟' : '🎈');
+                    const celebrationTitle = acc >= 80 ? 'Amazing Job, Superstar!' : 'Great Effort! Quest Complete!';
+                    const badgesHtml = buildUnlockedBadgesHtml(data.new_badges);
+                    const reviewUrl = data.review_url || (data.attempt_id ? `/quiz/attempt/${data.attempt_id}/review` : null);
+
+                    container.innerHTML = `
+                        <div style="text-align:center; padding: 16px 8px;">
+                            <div style="font-size: 64px; margin-bottom: 8px;">${trophyEmoji}</div>
+                            <h2 class="font-display" style="font-size: 26px; font-weight: 700; color:#0D2B4E; margin-bottom: 6px;">${celebrationTitle}</h2>
+                            <p style="font-size: 16px; font-weight: 800; color:#475569; margin-bottom: 16px;">
+                                You got <strong style="color:#16A34A; font-size: 20px;">${summary.score ?? 0} out of ${summary.total ?? 0}</strong> right! (${acc}%)
+                            </p>
+
+                            ${badgesHtml}
+
+                            <div style="background: linear-gradient(135deg, #FFF7ED, #EBF5FF); border: 3px solid #FF8400; border-radius: 22px; padding: 16px; margin-bottom: 20px; box-shadow: 0 5px 0 #FDBA74;">
+                                <div style="font-size: 12px; font-weight: 900; color: #C2410C; letter-spacing: 0.6px;">REWARDS EARNED</div>
+                                <div style="font-size: 28px; font-weight: 900; color: #0066D6; margin-top: 4px;">
+                                    +${summary.total_xp ?? 0} XP ⭐
+                                </div>
+                                <div style="font-size: 13px; font-weight: 900; color: #3E8708; margin-top: 6px;">
+                                    Best Streak: 🔥 ${summary.max_streak ?? 0} in a row!
+                                </div>
+                            </div>
+
+                            <div style="display:flex; flex-direction:column; gap:10px;">
+                                ${reviewUrl ? `
+                                    <a href="${escapeHtml(reviewUrl)}" class="btn-tactile-ghost" style="width:100%; justify-content:center; padding:12px;">
+                                        📊 Review My Answers
+                                    </a>
+                                ` : ''}
+                                <button type="button" class="btn-kid-play" style="width:100%; justify-content:center;" onclick="window.location.reload()">
+                                    🎉 See My Scoreboard
+                                </button>
+                            </div>
+                        </div>
+                    `;
                 } else {
                     renderQuestion(data);
                 }
-            }, 1150);
+            }, 1350);
         } catch (e) {
             console.error("Quiz submission error:", e);
             alert('An error occurred submitting your answer.');
