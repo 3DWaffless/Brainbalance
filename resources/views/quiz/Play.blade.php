@@ -203,7 +203,7 @@
     <div class="screen active" id="screen-start">
         <div class="card">
             <div style="display:inline-block; padding: 5px 14px; border-radius: 999px; background: #FFF7ED; border: 2px solid #FF8400; font-size: 11.5px; font-weight: 900; color: #C2410C; text-transform: uppercase;">
-                ⚔️ Quiz Quest
+                Quiz
             </div>
             <h1 style="margin-top: 10px;">{{ $quiz->title }} 🎯</h1>
             <p class="sub">Answer {{ $quiz->questions->count() }} questions, build up answer streaks, and earn bonus XP stars!</p>

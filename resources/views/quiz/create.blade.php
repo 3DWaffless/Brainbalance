@@ -731,10 +731,10 @@
                         </h3>
                         <div class="flex flex-wrap items-center gap-2">
                             <button type="button" onclick="openAiGenerator()" class="btn-ai-cyan text-xs py-2 px-3.5">
-                                🤖 Generate with AI
+                                Generate with AI
                             </button>
                             <button type="button" onclick="openQuestionBank()" class="btn-bank-orange text-xs py-2 px-3.5">
-                                🏦 Import from Published Quizzes
+                                Import from Published Quizzes
                             </button>
                         </div>
                     </div>
@@ -763,7 +763,7 @@
                             💾 Save as Draft
                         </button>
                         <button type="button" onclick="submitQuizForm('publish')" class="btn-submit btn-publish-green">
-                            🚀 Publish Quiz Now
+                            Publish Quiz Now
                         </button>
                     </div>
                 </form>
@@ -894,7 +894,7 @@
                     Close
                 </button>
                 <button type="button" id="btnPasteAiQuestions" onclick="pasteSelectedAiQuestions()" class="btn-submit btn-publish-green py-2.5 px-5 text-xs" disabled>
-                    📋 Paste Selected to Questionnaire
+                    📋 Paste Selected into Questionnaire
                 </button>
             </div>
         </div>

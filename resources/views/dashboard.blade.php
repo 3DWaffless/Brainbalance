@@ -128,7 +128,7 @@
                     🏫
                 </div>
                 <div>
-                    <span class="text-[11px] font-black text-amber-700 uppercase tracking-wider block">Enrolled Worlds</span>
+                    <span class="text-[11px] font-black text-amber-700 uppercase tracking-wider block">Enrolled Classes</span>
                     <span class="font-display text-2xl sm:text-3xl font-bold text-amber-600">{{ isset($joinedClasses) ? $joinedClasses->count() : 0 }} {{ \Illuminate\Support\Str::plural('Class', isset($joinedClasses) ? $joinedClasses->count() : 0) }}</span>
                 </div>
             </div>

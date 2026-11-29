@@ -1145,7 +1145,7 @@
     <!-- Right Column (4 Cols on Desktop): Treasure Chest, Quizzes & Student Performance / Roster -->
     <div class="lg:col-span-4 flex flex-col gap-6">
 
-        <!-- 🧰 STUDENT MEDAL TREASURE CHEST -->
+        <!-- STUDENT MEDAL TREASURE CHEST -->
         @include('partials.medal-box')
 
         <!-- CLASS QUIZZES -->
