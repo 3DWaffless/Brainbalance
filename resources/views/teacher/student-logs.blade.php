@@ -55,23 +55,36 @@
 
     <!-- Groq AI Struggle Diagnosis Panel (Whole Class, Individual Student, or Single Attempt) -->
     <div id="studentDiagnosisCard" class="bg-gradient-to-r from-[#F4F0FF] via-white to-[#F2FAFF] border-[3px] border-[#C4B5FD] rounded-3xl p-5 shadow-[0_6px_0_#DDD6FE] mb-6">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex flex-col gap-4">
             <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#EDE9FE] text-[#5B21B6] border border-[#C4B5FD] mb-1.5">
                     🧠 Groq AI Struggle Detection
                 </div>
                 <h2 class="text-lg font-black text-[#0D2B4E]">Diagnose Class or Student Learning Gaps</h2>
                 <p class="text-xs font-bold text-[#5A7696]">
-                    Diagnose the <strong>whole class</strong> (using the selected classroom filter below), pick a <strong>student</strong>, or click <strong>🔍 Diagnose</strong> on any completed quiz row.
+                    Pick a <strong>class</strong> and click <strong>🏫 Diagnose Whole Class</strong>, pick a <strong>student</strong> and click <strong>🤖 Diagnose Student</strong>, or click <strong>🔍 Diagnose</strong> on any completed quiz row.
                 </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <select id="diagnoseClassSelect"
+                        onchange="syncClassroomSelects(this.value, 'filter')"
+                        class="h-11 px-3.5 rounded-xl border-2 border-[#93C5FD] bg-white font-extrabold text-sm text-[#0D2B4E] min-w-[200px]">
+                    <option value="">All My Classrooms</option>
+                    @foreach ($classrooms as $classroom)
+                        <option value="{{ $classroom->id }}" @selected((string) request('classroom_id') === (string) $classroom->id)>
+                            {{ $classroom->name }}
+                        </option>
+                    @endforeach
+                </select>
+
                 <button type="button"
                         onclick="diagnoseWholeClass()"
                         class="h-11 px-4 rounded-xl bg-[#0066D6] hover:bg-[#0052AD] text-white font-black text-sm shadow-[0_4px_0_#004FA8] inline-flex items-center gap-2 transition-all cursor-pointer">
                     🏫 Diagnose Whole Class
                 </button>
+
+                <span class="hidden sm:inline-block h-6 w-[2px] bg-[#DDD6FE] mx-1"></span>
 
                 <select id="diagnoseStudentSelect"
                         class="h-11 px-3.5 rounded-xl border-2 border-[#C4B5FD] bg-white font-extrabold text-sm text-[#0D2B4E] min-w-[200px]">
@@ -113,7 +126,9 @@
           class="bg-white border-[3px] border-[#B3E5FC] rounded-3xl p-4 sm:p-5 shadow-[0_6px_0_#D4F1FC] mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
         <div>
             <label class="block text-[11px] font-black uppercase text-[#3E5A7A] mb-1">My Classroom</label>
-            <select name="classroom_id" id="filterClassroomSelect" class="w-full h-11 px-3 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] font-extrabold text-sm text-[#0D2B4E]">
+            <select name="classroom_id" id="filterClassroomSelect"
+                    onchange="syncClassroomSelects(this.value, 'diagnose')"
+                    class="w-full h-11 px-3 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] font-extrabold text-sm text-[#0D2B4E]">
                 <option value="">All My Classrooms</option>
                 @foreach ($classrooms as $classroom)
                     <option value="{{ $classroom->id }}" @selected((string) request('classroom_id') === (string) $classroom->id)>
@@ -291,13 +306,35 @@
         return escaped.replace(/\*\*(.+?)\*\*/g, '<strong style="color:#5B21B6; display:inline-block; margin-top:6px;">$1</strong>');
     }
 
-    function diagnoseWholeClass() {
-        const classSelect = document.getElementById('filterClassroomSelect');
-        const classroomId = classSelect ? classSelect.value : '';
+    function syncClassroomSelects(value, target) {
+        const diagSelect = document.getElementById('diagnoseClassSelect');
+        const filterSelect = document.getElementById('filterClassroomSelect');
 
+        if (target === 'filter' && filterSelect) {
+            filterSelect.value = value;
+        } else if (target === 'diagnose' && diagSelect) {
+            diagSelect.value = value;
+        }
+    }
+
+    function getActiveClassroomId() {
+        const diagSelect = document.getElementById('diagnoseClassSelect');
+        if (diagSelect && diagSelect.value) {
+            return Number(diagSelect.value);
+        }
+
+        const filterSelect = document.getElementById('filterClassroomSelect');
+        if (filterSelect && filterSelect.value) {
+            return Number(filterSelect.value);
+        }
+
+        return null;
+    }
+
+    function diagnoseWholeClass() {
         runStudentLogDiagnosis({
             scope: 'class',
-            classroomId: classroomId ? Number(classroomId) : null
+            classroomId: getActiveClassroomId()
         });
     }
 
@@ -311,13 +348,10 @@
             return;
         }
 
-        const classSelect = document.getElementById('filterClassroomSelect');
-        const classroomId = classSelect ? classSelect.value : '';
-
         runStudentLogDiagnosis({
             scope: 'student',
             studentId: Number(studentId),
-            classroomId: classroomId ? Number(classroomId) : null
+            classroomId: getActiveClassroomId()
         });
     }
 
