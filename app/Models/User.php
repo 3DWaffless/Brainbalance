@@ -77,7 +77,15 @@ class User extends Authenticatable
     public function badges()
     {
         return $this->belongsToMany(Badge::class, 'student_badges', 'student_id', 'badge_id')
+            ->withPivot(['id', 'quiz_id', 'class_id', 'earned_at', 'is_read'])
             ->withTimestamps();
+    }
+
+    public function studentBadges()
+    {
+        return $this->hasMany(StudentBadge::class, 'student_id')
+            ->with(['badge', 'quiz'])
+            ->latest('earned_at');
     }
 
     public function badgeNotifications()
