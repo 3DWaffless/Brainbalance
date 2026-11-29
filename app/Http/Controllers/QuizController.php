@@ -1,5 +1,4 @@
 <?php
-// FILE: app/Http/Controllers/QuizController.php
 
 namespace App\Http\Controllers;
 
@@ -1795,6 +1794,7 @@ class QuizController extends Controller
 
             $attempt   = $persisted['attempt'];
             $newBadges = $persisted['new_badges'] ?? [];
+            $xpData    = $persisted['xp_payload'] ?? (Auth::user() ? Auth::user()->xpPayload() : []);
 
             $summary = [
                 'score'              => $progress['score'],
@@ -1811,7 +1811,7 @@ class QuizController extends Controller
             Session::forget('quiz_progress');
             Session::flash('quiz_completed_summary', $summary);
 
-            return response()->json([
+            return response()->json(array_merge([
                 'finished'     => true,
                 'was_correct'  => $isCorrect,
                 'earned_xp'    => $earnedXp,
@@ -1821,7 +1821,7 @@ class QuizController extends Controller
                 'review_url'   => route('quiz.review', $attempt->id),
                 'redirect_url' => route('quiz.show', $progress['quiz_id']),
                 'summary'      => $summary,
-            ]);
+            ], $xpData));
         }
 
         $question = $this->pickNextQuestion($progress);
@@ -1832,7 +1832,9 @@ class QuizController extends Controller
 
         Session::put('quiz_progress', $progress);
 
-        return response()->json([
+        $xpData = Auth::user() ? Auth::user()->xpPayload() : [];
+
+        return response()->json(array_merge([
             'finished'        => false,
             'was_correct'     => $isCorrect,
             'question'        => $this->prepareClientQuestion($question),
@@ -1843,7 +1845,7 @@ class QuizController extends Controller
             'earned_xp'       => $earnedXp,
             'multiplier'      => $streakMultiplier * $difficultyMultiplier,
             'total_xp'        => $progress['total_xp'],
-        ]);
+        ], $xpData));
     }
 
     protected function persistAttempt(array $progress, bool $isCompleted): array
@@ -1908,18 +1910,14 @@ class QuizController extends Controller
             return $attempt;
         });
 
-        // 2. Update student XP, level, and Elo skill rating safely
+        // 2. Atomically update student XP, level, and Elo skill rating via User::addXp()
+        $xpPayload = [];
         try {
             $user = Auth::user();
             if ($user) {
-                $userColumns = Schema::getColumnListing('users');
+                $xpPayload = $user->addXp((int) ($progress['total_xp'] ?? 0));
 
-                if (in_array('total_xp', $userColumns, true)) {
-                    $user->total_xp = ($user->total_xp ?? 0) + (int) ($progress['total_xp'] ?? 0);
-                }
-                if (in_array('level', $userColumns, true)) {
-                    $user->level = (int) floor(($user->total_xp ?? 0) / 1000) + 1;
-                }
+                $userColumns = Schema::getColumnListing('users');
                 if ($isCompleted && in_array('skill_rating', $userColumns, true)) {
                     $accuracy = $progress['total'] > 0 ? ($progress['score'] / $progress['total']) : 0;
                     $currentRating = $user->skill_rating ?? 1200;
@@ -1930,9 +1928,8 @@ class QuizController extends Controller
                     } else {
                         $user->skill_rating = max(800, $currentRating - 20);
                     }
+                    $user->save();
                 }
-
-                $user->save();
             }
         } catch (\Throwable $e) {
             Log::warning("User XP/Rating update warning after QuizAttempt #{$attempt->id}: " . $e->getMessage());
@@ -1954,6 +1951,7 @@ class QuizController extends Controller
         return [
             'attempt'    => $attempt,
             'new_badges' => $newBadges,
+            'xp_payload' => $xpPayload,
         ];
     }
 

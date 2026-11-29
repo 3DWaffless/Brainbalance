@@ -1,4 +1,3 @@
-{{-- FILE: resources/views/quiz/show.blade.php --}}
 @extends('layouts.app')
 
 @section('title', $quiz->title . ' - ' . config('app.name', 'BrainBalance'))
@@ -1566,6 +1565,10 @@
                     window.location.reload();
                 }
                 return;
+            }
+
+            if (window.syncUserXpUI) {
+                window.syncUserXpUI(data);
             }
 
             const wasCorrect = Boolean(data.was_correct);

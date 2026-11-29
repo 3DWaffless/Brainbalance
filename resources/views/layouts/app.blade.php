@@ -1,4 +1,3 @@
-{{-- FILE: resources/views/layouts/app.blade.php --}}
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 <head>
@@ -118,10 +117,10 @@
 <body class="h-full font-sans antialiased selection:bg-[#1DC4DF] selection:text-white flex flex-col min-h-[100dvh] {{ (Auth::check() && Auth::user()->isStudent()) ? 'theme-student' : 'theme-teacher' }}">
     @php
         $isStudent = Auth::check() && Auth::user()->isStudent();
-        $userXp = Auth::check() ? (Auth::user()->total_xp ?? 0) : 0;
-        $userLevel = Auth::check() ? (Auth::user()->level ?? ((int) floor($userXp / 1000) + 1)) : 1;
-        $xpInLevel = $userXp % 1000;
-        $xpPercent = min(100, max(12, round(($xpInLevel / 1000) * 100)));
+        $userXp = Auth::check() ? Auth::user()->current_xp : 0;
+        $userLevel = Auth::check() ? Auth::user()->current_level : 1;
+        $xpInLevel = Auth::check() ? Auth::user()->level_xp : 0;
+        $xpPercent = Auth::check() ? Auth::user()->level_progress_percent : 12;
 
         $pendingAssignmentsCount = 0;
         if ($isStudent && \Illuminate\Support\Facades\Schema::hasColumn('announcements', 'type') && \Illuminate\Support\Facades\Schema::hasTable('assignment_submissions')) {
@@ -155,7 +154,7 @@
                 <div class="flex items-center gap-2">
                     @if($isStudent)
                         <span class="px-2.5 py-1 rounded-full bg-[#FFF7ED] border-2 border-[#FF8400] text-[#C2410C] font-black text-xs">
-                            ⭐ Lv.{{ $userLevel }}
+                            ⭐ Lv.<span data-user-level>{{ $userLevel }}</span>
                         </span>
                     @endif
                     <button type="button" onclick="toggleSidebar()" aria-label="Toggle Navigation" class="w-11 h-11 bg-[#E6F7FC] border-2 border-[#99E2F5] rounded-2xl text-[#0066D6] flex items-center justify-center active:scale-95 transition-transform cursor-pointer">
@@ -201,7 +200,7 @@
 
                         @if($isStudent)
                             <span class="absolute -bottom-1 -right-1 px-2 py-0.5 rounded-full bg-[#FF8400] border-2 border-white text-white font-black text-[11px] shadow-xs">
-                                Lv.{{ $userLevel }}
+                                Lv.<span data-user-level>{{ $userLevel }}</span>
                             </span>
                         @endif
                     </div>
@@ -213,11 +212,11 @@
                     @if($isStudent)
                         <div class="w-full mt-3 bg-[#F2FAFF] border-2 border-[#B8E2F8] rounded-2xl p-2.5 shadow-[0_3px_0_#D4F1FC]">
                             <div class="flex justify-between items-center text-[11px] font-black mb-1">
-                                <span class="text-[#0066D6]">⚡ {{ number_format($userXp) }} XP</span>
-                                <span class="text-[#D96B00]">Level {{ $userLevel }}</span>
+                                <span class="text-[#0066D6]">⚡ <span data-user-xp>{{ number_format($userXp) }}</span> XP</span>
+                                <span class="text-[#D96B00]">Level <span data-user-level>{{ $userLevel }}</span></span>
                             </div>
                             <div class="w-full h-2.5 bg-[#E0F2FE] rounded-full overflow-hidden border border-[#BAE6FD]">
-                                <div class="h-full bb-xp-fill rounded-full transition-all duration-500" style="width: {{ $xpPercent }}%;"></div>
+                                <div data-user-xp-bar class="h-full bb-xp-fill rounded-full transition-all duration-500" style="width: {{ $xpPercent }}%;"></div>
                             </div>
                         </div>
                     @else
@@ -419,6 +418,37 @@
 
             container.appendChild(toast);
             scheduleToastFade(toast, delayMs);
+        };
+
+        window.syncUserXpUI = function (xpData) {
+            if (!xpData || typeof xpData.user_total_xp === 'undefined') return;
+
+            const formattedTotal = Number(xpData.user_total_xp).toLocaleString();
+
+            document.querySelectorAll('[data-user-xp]').forEach(el => {
+                el.textContent = formattedTotal;
+            });
+
+            if (typeof xpData.user_level !== 'undefined') {
+                document.querySelectorAll('[data-user-level]').forEach(el => {
+                    el.textContent = xpData.user_level;
+                });
+                document.querySelectorAll('[data-user-next-level]').forEach(el => {
+                    el.textContent = Number(xpData.user_level) + 1;
+                });
+            }
+
+            if (typeof xpData.level_xp !== 'undefined') {
+                document.querySelectorAll('[data-user-level-xp]').forEach(el => {
+                    el.textContent = xpData.level_xp;
+                });
+            }
+
+            if (typeof xpData.level_progress_percent !== 'undefined') {
+                document.querySelectorAll('[data-user-xp-bar]').forEach(bar => {
+                    bar.style.width = `${Math.min(100, Math.max(12, xpData.level_progress_percent))}%`;
+                });
+            }
         };
 
         document.addEventListener('DOMContentLoaded', () => {
