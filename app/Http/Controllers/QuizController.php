@@ -47,9 +47,6 @@ class QuizController extends Controller
         return $user && ($user->isTeacher() || $user->role === 'admin');
     }
 
-    /**
-     * Check whether a student is allowed to see/take a quiz (supports Special Exam targeting).
-     */
     protected function isStudentTargetedForQuiz(Quiz $quiz, int $studentId): bool
     {
         $config = is_array($quiz->config) ? $quiz->config : [];
@@ -71,9 +68,19 @@ class QuizController extends Controller
         return in_array($studentId, $normalizedTargets, true);
     }
 
-    /**
-     * Sanitize target_student_ids against students actually enrolled in the target classroom.
-     */
+    protected function hasExceededMaxAttempts(Quiz $quiz, int $studentId): bool
+    {
+        if ($quiz->max_attempts === null || (int) $quiz->max_attempts <= 0) {
+            return false;
+        }
+
+        $usedAttempts = QuizAttempt::where('quiz_id', $quiz->id)
+            ->where('student_id', $studentId)
+            ->count();
+
+        return $usedAttempts >= (int) $quiz->max_attempts;
+    }
+
     protected function sanitizeTargetStudentIds(Request $request, ?int $classId): array
     {
         $rawTargets = $request->input('target_student_ids', []);
@@ -95,9 +102,6 @@ class QuizController extends Controller
         return array_values(array_intersect($requestedIds, $enrolledIds));
     }
 
-    /**
-     * Build a map of class_id => enrolled students list for the Special Exam selector in quiz/create.
-     */
     protected function buildClassStudentsMap($classes): array
     {
         $classes->loadMissing('students');
@@ -193,16 +197,6 @@ class QuizController extends Controller
     protected function hasQuizzesStatusColumn(): bool
     {
         return Cache::rememberForever('schema_quizzes_has_status', fn () => Schema::hasColumn('quizzes', 'status'));
-    }
-
-    protected function hasResponseSelectedIndexColumn(): bool
-    {
-        return Cache::rememberForever('schema_responses_has_selected_index', fn () => Schema::hasColumn('question_responses', 'selected_index'));
-    }
-
-    protected function hasResponseTypedAnswerColumn(): bool
-    {
-        return Cache::rememberForever('schema_responses_has_typed_answer', fn () => Schema::hasColumn('question_responses', 'typed_answer'));
     }
 
     protected function normalizeQuestionType(?string $rawType): string
@@ -331,12 +325,12 @@ class QuizController extends Controller
         $hasClasses = true;
 
         if ($user->role === 'admin') {
-            $quizzes = Quiz::with(['classroom', 'questions'])->withCount('questions')->latest()->get();
+            $quizzes = Quiz::with(['classroom', 'questions'])->withCount(['questions', 'attempts'])->latest()->get();
             $hasClasses = Classroom::exists();
         } elseif ($user->isTeacher()) {
             $classIds = $user->ownedClasses()->pluck('id');
             $hasClasses = $classIds->isNotEmpty();
-            $quizzes = Quiz::with(['classroom', 'questions'])->withCount('questions')->whereIn('class_id', $classIds)->latest()->get();
+            $quizzes = Quiz::with(['classroom', 'questions'])->withCount(['questions', 'attempts'])->whereIn('class_id', $classIds)->latest()->get();
         } else {
             $classIds = $user->joinedClasses()->pluck('classes.id');
             $quizzes = Quiz::with(['classroom', 'questions'])
@@ -356,23 +350,27 @@ class QuizController extends Controller
     {
         $user = Auth::user();
 
-        $query = QuizAttempt::with(['quiz.classroom', 'student'])->latest()->orderByDesc('id');
+        $query = QuizAttempt::with(['quiz.classroom', 'student'])
+            ->latest()
+            ->orderByDesc('id');
 
         if ($user->role === 'admin') {
-            // Admins can view all quiz attempts across the platform
+            // Admins see all attempts
         } elseif ($this->canManageQuizzes($user)) {
             $classIds = $user->ownedClasses()->pluck('id');
 
-            $query->where(function ($q) use ($classIds, $user) {
-                $q->whereHas('quiz', function ($quizQuery) use ($classIds) {
-                    $quizQuery->whereIn('class_id', $classIds);
-                })->orWhere('student_id', $user->id);
+            $query->whereHas('quiz', function ($quizQuery) use ($classIds) {
+                $quizQuery->whereIn('class_id', $classIds);
             });
         } else {
             $query->where('student_id', $user->id);
         }
 
-        $attempts = $query->paginate(10);
+        if ($request->filled('quiz_id')) {
+            $query->where('quiz_id', (int) $request->input('quiz_id'));
+        }
+
+        $attempts = $query->paginate(15)->withQueryString();
 
         return view('quiz.history', compact('attempts'));
     }
@@ -1062,7 +1060,7 @@ class QuizController extends Controller
                 'config'       => $config,
                 'published_at' => $isPublish ? ($request->published_at ?? now()) : null,
                 'deadline_at'  => $request->deadline_at ?? now()->addDays(7),
-                'max_attempts' => $request->max_attempts ?? 1,
+                'max_attempts' => $request->filled('max_attempts') ? (int) $request->max_attempts : null,
             ];
 
             if ($this->hasQuizzesIsPublishedColumn()) {
@@ -1238,8 +1236,8 @@ class QuizController extends Controller
             if ($request->filled('subject')) {
                 $quiz->subject = $request->subject;
             }
-            if ($request->filled('max_attempts')) {
-                $quiz->max_attempts = $request->max_attempts;
+            if ($request->has('max_attempts')) {
+                $quiz->max_attempts = $request->filled('max_attempts') ? (int) $request->max_attempts : null;
             }
             if ($request->filled('deadline_at')) {
                 $quiz->deadline_at = $request->deadline_at;
@@ -1385,6 +1383,7 @@ class QuizController extends Controller
     public function show(Quiz $quiz)
     {
         $user = Auth::user();
+
         if ($user->isStudent()) {
             abort_unless(
                 $user->joinedClasses->contains($quiz->class_id)
@@ -1392,11 +1391,13 @@ class QuizController extends Controller
                 && $this->isStudentTargetedForQuiz($quiz, (int) $user->id),
                 403
             );
+        } elseif ($user->role !== 'admin') {
+            abort_unless($user->ownedClasses->contains($quiz->class_id), 403);
         }
 
         if ($this->canManageQuizzes($user)) {
             $quiz->load('questions');
-            $attempts = QuizAttempt::with('student')
+            $attempts = QuizAttempt::with(['student', 'responses'])
                 ->where('quiz_id', $quiz->id)
                 ->latest()
                 ->orderByDesc('id')
@@ -1504,13 +1505,9 @@ class QuizController extends Controller
             403
         );
 
-        $attemptsCount = QuizAttempt::where('quiz_id', $quiz->id)
-            ->where('student_id', $user->id)
-            ->count();
-
-        if ($quiz->max_attempts && $attemptsCount >= $quiz->max_attempts) {
+        if ($this->hasExceededMaxAttempts($quiz, (int) $user->id)) {
             return response()->json([
-                'error' => 'This quiz is closed. You have used all available attempts.'
+                'error' => "This quiz is locked. You have already used all {$quiz->max_attempts} allowed attempt(s)."
             ], 403);
         }
 
@@ -1556,6 +1553,7 @@ class QuizController extends Controller
             'asked_ids'      => [],
             'questions_pool' => $questionsPool,
             'started_at'     => now()->toDateTimeString(),
+            'started_at_ts'  => now()->timestamp,
         ];
 
         $question = $this->pickNextQuestion($progress);
@@ -1588,8 +1586,9 @@ class QuizController extends Controller
         }
 
         $answeredCount = count($progress['log'] ?? []);
+        $quiz = Quiz::find($progress['quiz_id'] ?? 0);
 
-        if ($answeredCount > 0) {
+        if ($answeredCount > 0 && $quiz && !$this->hasExceededMaxAttempts($quiz, (int) Auth::id())) {
             try {
                 $this->persistAttempt($progress, false);
             } catch (\Throwable $e) {
@@ -1706,6 +1705,14 @@ class QuizController extends Controller
             return response()->json(['error' => 'No active quiz session. Please restart the quiz.'], 422);
         }
 
+        $quiz = Quiz::find($progress['quiz_id']);
+        if (!$quiz || $this->hasExceededMaxAttempts($quiz, (int) Auth::id())) {
+            Session::forget('quiz_progress');
+            return response()->json([
+                'error' => 'Maximum allowed attempts reached. No additional answers can be submitted.'
+            ], 403);
+        }
+
         $questionData = $progress['questions_pool'][$request->question_id] ?? null;
         if (!$questionData) {
             return response()->json(['error' => 'Invalid question ID.'], 422);
@@ -1714,7 +1721,7 @@ class QuizController extends Controller
         $eval = $this->evaluateStudentAnswer($questionData, $request);
         $isCorrect = $eval['is_correct'];
 
-        $timeTaken = $request->input('time_taken_seconds', 0);
+        $timeTaken = max(0, (int) $request->input('time_taken_seconds', 0));
         $baseXp = $questionData['points'] ?? 100;
         $questionTimeLimit = $questionData['time_limit'] ?? 30;
         $earnedXp = 0;
@@ -1772,26 +1779,33 @@ class QuizController extends Controller
         $finished = $progress['index'] >= $progress['total'];
 
         if ($finished) {
-            $persisted = ['attempt' => null, 'new_badges' => []];
-
             try {
                 $persisted = $this->persistAttempt($progress, true);
             } catch (\Throwable $e) {
-                Log::error("Quiz Completion DB Save Error: " . $e->getMessage());
+                Log::error("Quiz Completion DB Save Error: " . $e->getMessage(), [
+                    'quiz_id'    => $progress['quiz_id'] ?? null,
+                    'student_id' => Auth::id(),
+                    'trace'      => $e->getTraceAsString(),
+                ]);
+
+                return response()->json([
+                    'error' => 'Could not save your quiz attempt to the database: ' . $e->getMessage()
+                ], 500);
             }
 
-            $attempt   = $persisted['attempt'] ?? null;
+            $attempt   = $persisted['attempt'];
             $newBadges = $persisted['new_badges'] ?? [];
 
             $summary = [
-                'score'      => $progress['score'],
-                'total'      => $progress['total'],
-                'accuracy'   => $progress['total'] > 0 ? round(($progress['score'] / $progress['total']) * 100, 1) : 0,
-                'level'      => $progress['level'],
-                'max_streak' => $progress['max_streak'],
-                'total_xp'   => $progress['total_xp'],
-                'attempt_id' => $attempt?->id,
-                'new_badges' => $newBadges,
+                'score'              => $progress['score'],
+                'total'              => $progress['total'],
+                'time_taken_seconds' => $attempt->time_taken_seconds,
+                'accuracy'           => $progress['total'] > 0 ? round(($progress['score'] / $progress['total']) * 100, 1) : 0,
+                'level'              => $progress['level'],
+                'max_streak'         => $progress['max_streak'],
+                'total_xp'           => $progress['total_xp'],
+                'attempt_id'         => $attempt->id,
+                'new_badges'         => $newBadges,
             ];
 
             Session::forget('quiz_progress');
@@ -1803,8 +1817,8 @@ class QuizController extends Controller
                 'earned_xp'    => $earnedXp,
                 'multiplier'   => $streakMultiplier * $difficultyMultiplier,
                 'new_badges'   => $newBadges,
-                'attempt_id'   => $attempt?->id,
-                'review_url'   => $attempt ? route('quiz.review', $attempt->id) : null,
+                'attempt_id'   => $attempt->id,
+                'review_url'   => route('quiz.review', $attempt->id),
                 'redirect_url' => route('quiz.show', $progress['quiz_id']),
                 'summary'      => $summary,
             ]);
@@ -1834,27 +1848,79 @@ class QuizController extends Controller
 
     protected function persistAttempt(array $progress, bool $isCompleted): array
     {
-        return DB::transaction(function () use ($progress, $isCompleted) {
-            $startedAt = isset($progress['started_at']) ? Carbon::parse($progress['started_at']) : now();
-            $totalTimeTaken = (int) round(abs($startedAt->diffInSeconds(now())));
+        $loggedSeconds = collect($progress['log'] ?? [])->sum(fn ($entry) => (int) ($entry['time_taken_seconds'] ?? 0));
+        if (isset($progress['started_at_ts'])) {
+            $totalTimeTaken = max(1, now()->timestamp - (int) $progress['started_at_ts']);
+        } elseif (isset($progress['started_at'])) {
+            $totalTimeTaken = max(1, (int) round(abs(Carbon::parse($progress['started_at'])->diffInSeconds(now()))));
+        } else {
+            $totalTimeTaken = max(1, $loggedSeconds);
+        }
 
-            $attempt = QuizAttempt::create([
+        // 1. Commit the core QuizAttempt & QuestionResponse rows first so gamification/badge errors never roll back scores/times
+        $attempt = DB::transaction(function () use ($progress, $totalTimeTaken) {
+            $attemptColumns = Schema::getColumnListing('quiz_attempts');
+
+            $candidateData = [
                 'student_id'         => Auth::id(),
-                'quiz_id'            => $progress['quiz_id'],
-                'score'              => $progress['score'],
-                'total_questions'    => $progress['total'],
-                'time_taken_seconds' => $totalTimeTaken,
-                'current_streak'     => $progress['current_streak'],
-                'max_streak'         => $progress['max_streak'],
-                'total_xp'           => $progress['total_xp'],
-            ]);
+                'quiz_id'            => (int) $progress['quiz_id'],
+                'score'              => (int) $progress['score'],
+                'total_questions'    => (int) $progress['total'],
+                'time_taken_seconds' => (int) $totalTimeTaken,
+                'current_streak'     => (int) ($progress['current_streak'] ?? 0),
+                'max_streak'         => (int) ($progress['max_streak'] ?? 0),
+                'total_xp'           => (int) ($progress['total_xp'] ?? 0),
+            ];
 
+            $filteredAttemptData = array_intersect_key($candidateData, array_flip($attemptColumns));
+
+            $attempt = new QuizAttempt();
+            $attempt->forceFill($filteredAttemptData);
+            $attempt->save();
+
+            if (Schema::hasTable('question_responses') && !empty($progress['log'])) {
+                $responseColumns = array_flip(Schema::getColumnListing('question_responses'));
+                $now = now()->toDateTimeString();
+                $rows = [];
+
+                foreach ($progress['log'] as $entry) {
+                    $row = [
+                        'quiz_attempt_id'    => $attempt->id,
+                        'question_id'        => (int) $entry['question_id'],
+                        'selected_index'     => $entry['selected'] ?? null,
+                        'typed_answer'       => is_string($entry['typed'] ?? null) ? $entry['typed'] : null,
+                        'is_correct'         => (bool) ($entry['correct'] ?? false),
+                        'time_taken_seconds' => isset($entry['time_taken_seconds']) ? (int) $entry['time_taken_seconds'] : null,
+                        'xp_earned'          => (int) ($entry['xp_earned'] ?? 0),
+                        'multiplier_applied' => (float) ($entry['multiplier_applied'] ?? 1.0),
+                        'created_at'         => $now,
+                        'updated_at'         => $now,
+                    ];
+
+                    $rows[] = array_intersect_key($row, $responseColumns);
+                }
+
+                if (!empty($rows)) {
+                    QuestionResponse::insert($rows);
+                }
+            }
+
+            return $attempt;
+        });
+
+        // 2. Update student XP, level, and Elo skill rating safely
+        try {
             $user = Auth::user();
             if ($user) {
-                $user->total_xp = ($user->total_xp ?? 0) + $progress['total_xp'];
-                $user->level = (int) floor(($user->total_xp ?? 0) / 1000) + 1;
+                $userColumns = Schema::getColumnListing('users');
 
-                if ($isCompleted) {
+                if (in_array('total_xp', $userColumns, true)) {
+                    $user->total_xp = ($user->total_xp ?? 0) + (int) ($progress['total_xp'] ?? 0);
+                }
+                if (in_array('level', $userColumns, true)) {
+                    $user->level = (int) floor(($user->total_xp ?? 0) / 1000) + 1;
+                }
+                if ($isCompleted && in_array('skill_rating', $userColumns, true)) {
                     $accuracy = $progress['total'] > 0 ? ($progress['score'] / $progress['total']) : 0;
                     $currentRating = $user->skill_rating ?? 1200;
                     if ($accuracy >= 0.8) {
@@ -1868,49 +1934,27 @@ class QuizController extends Controller
 
                 $user->save();
             }
+        } catch (\Throwable $e) {
+            Log::warning("User XP/Rating update warning after QuizAttempt #{$attempt->id}: " . $e->getMessage());
+        }
 
-            $now = now()->toDateTimeString();
-            $hasSelIdx = $this->hasResponseSelectedIndexColumn();
-            $hasTyped  = $this->hasResponseTypedAnswerColumn();
-
-            $rows = [];
-            foreach ($progress['log'] as $entry) {
-                $row = [
-                    'quiz_attempt_id'    => $attempt->id,
-                    'question_id'        => $entry['question_id'],
-                    'is_correct'         => $entry['correct'],
-                    'time_taken_seconds' => $entry['time_taken_seconds'] ?? null,
-                    'xp_earned'          => $entry['xp_earned'] ?? 0,
-                    'multiplier_applied' => $entry['multiplier_applied'] ?? 1.0,
-                    'created_at'         => $now,
-                    'updated_at'         => $now,
-                ];
-                if ($hasSelIdx) {
-                    $row['selected_index'] = $entry['selected'] ?? null;
-                }
-                if ($hasTyped) {
-                    $row['typed_answer'] = is_string($entry['typed'] ?? null) ? $entry['typed'] : null;
-                }
-                $rows[] = $row;
-            }
-
-            if (!empty($rows)) {
-                QuestionResponse::insert($rows);
-            }
-
-            $newBadges = [];
-            if ($isCompleted) {
+        // 3. Evaluate badges without risking the saved QuizAttempt
+        $newBadges = [];
+        if ($isCompleted) {
+            try {
                 $quiz = Quiz::find($progress['quiz_id']);
                 if ($quiz) {
                     $newBadges = app(BadgeService::class)->evaluateQuizBadges($quiz, (int) Auth::id());
                 }
+            } catch (\Throwable $e) {
+                Log::warning("Badge evaluation warning after QuizAttempt #{$attempt->id}: " . $e->getMessage());
             }
+        }
 
-            return [
-                'attempt'    => $attempt,
-                'new_badges' => $newBadges,
-            ];
-        });
+        return [
+            'attempt'    => $attempt,
+            'new_badges' => $newBadges,
+        ];
     }
 
     protected function pickNextQuestion(array $progress): array

@@ -1,4 +1,5 @@
 <?php
+// FILE: app/Models/QuizAttempt.php
 
 namespace App\Models;
 
@@ -9,10 +10,11 @@ class QuizAttempt extends Model
 {
     use HasFactory;
 
+    protected $table = 'quiz_attempts';
+
     protected $fillable = [
         'student_id',
         'quiz_id',
-        'weakest_topic_id',
         'score',
         'total_questions',
         'time_taken_seconds',
@@ -21,29 +23,42 @@ class QuizAttempt extends Model
         'total_xp',
     ];
 
+    protected $casts = [
+        'score'              => 'integer',
+        'total_questions'    => 'integer',
+        'time_taken_seconds' => 'integer',
+        'current_streak'     => 'integer',
+        'max_streak'         => 'integer',
+        'total_xp'           => 'integer',
+    ];
+
+    public function quiz()
+    {
+        return $this->belongsTo(Quiz::class, 'quiz_id');
+    }
+
     public function student()
     {
         return $this->belongsTo(User::class, 'student_id');
     }
 
-    public function quiz()
-    {
-        return $this->belongsTo(Quiz::class);
-    }
-
-    public function weakestTopic()
-    {
-        return $this->belongsTo(Topic::class, 'weakest_topic_id');
-    }
-
     public function responses()
     {
-        return $this->hasMany(QuestionResponse::class);
+        return $this->hasMany(QuestionResponse::class, 'quiz_attempt_id');
     }
 
-    public function getAccuracyAttribute()
+    public function getAccuracyPercentageAttribute(): int
     {
-        if ($this->total_questions == 0) return 0;
-        return round(($this->score / $this->total_questions) * 100);
+        $total = max(1, (int) $this->total_questions);
+        return (int) round(((int) $this->score / $total) * 100);
+    }
+
+    public function getFormattedDurationAttribute(): string
+    {
+        $seconds = max(0, (int) ($this->time_taken_seconds ?? 0));
+        $mins = intdiv($seconds, 60);
+        $secs = $seconds % 60;
+
+        return $mins > 0 ? "{$mins}m {$secs}s" : "{$secs}s";
     }
 }
