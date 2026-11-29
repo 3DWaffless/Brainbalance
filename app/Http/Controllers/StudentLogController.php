@@ -117,12 +117,31 @@ class StudentLogController extends Controller
             'attempt_id'   => 'nullable|integer',
             'student_id'   => 'nullable|integer',
             'classroom_id' => 'nullable|integer',
+            'scope'        => 'nullable|string|in:attempt,student,class',
         ]);
 
-        if (!$request->filled('attempt_id') && !$request->filled('student_id')) {
+        $scopeMode = $request->input('scope');
+        if (!$scopeMode) {
+            if ($request->filled('attempt_id')) {
+                $scopeMode = 'attempt';
+            } elseif ($request->filled('student_id')) {
+                $scopeMode = 'student';
+            } else {
+                $scopeMode = 'class';
+            }
+        }
+
+        if ($scopeMode === 'attempt' && !$request->filled('attempt_id')) {
             return response()->json([
                 'success' => false,
-                'error'   => 'Please select a student or a completed quiz attempt to diagnose.',
+                'error'   => 'Missing quiz attempt ID for diagnosis.',
+            ], 422);
+        }
+
+        if ($scopeMode === 'student' && !$request->filled('student_id')) {
+            return response()->json([
+                'success' => false,
+                'error'   => 'Please select a student first.',
             ], 422);
         }
 
@@ -148,6 +167,8 @@ class StudentLogController extends Controller
             if ($cls) {
                 $scopeParts[] = $cls->name;
             }
+        } elseif ($scopeMode === 'class') {
+            $scopeParts[] = 'All My Classrooms';
         }
 
         $attemptUserCol = Schema::hasColumn('quiz_attempts', 'user_id') ? 'user_id' : 'student_id';
@@ -156,10 +177,11 @@ class StudentLogController extends Controller
             ->whereHas('quiz', fn ($q) => $q->whereIn('class_id', $targetClassIds));
 
         $targetStudent = null;
+        $isWholeClass = ($scopeMode === 'class');
 
-        if ($request->filled('attempt_id')) {
+        if ($scopeMode === 'attempt') {
             $attemptQuery->where('id', (int) $request->input('attempt_id'));
-        } else {
+        } elseif ($scopeMode === 'student') {
             $studentId = (int) $request->input('student_id');
             $targetStudent = $students->firstWhere('id', $studentId);
             if (!$targetStudent) {
@@ -169,30 +191,48 @@ class StudentLogController extends Controller
                 ], 403);
             }
             $attemptQuery->where($attemptUserCol, $studentId)->latest()->limit(15);
+        } else {
+            $enrolledIds = $students->pluck('id')->map(fn ($id) => (int) $id)->all();
+            if (empty($enrolledIds)) {
+                return response()->json([
+                    'success'     => true,
+                    'student'     => 'Whole Class',
+                    'scope'       => implode(' • ', $scopeParts),
+                    'wrong_count' => 0,
+                    'analysis'    => 'No enrolled students or quiz attempts were found in the selected class scope.',
+                ]);
+            }
+            $attemptQuery->whereIn($attemptUserCol, $enrolledIds)->latest()->limit(40);
         }
 
         $attempts = $attemptQuery->get();
 
         if ($attempts->isEmpty()) {
-            $name = $targetStudent ? $this->displayName($targetStudent) : 'This student';
+            $subjectLabel = $isWholeClass
+                ? 'Whole Class'
+                : ($targetStudent ? $this->displayName($targetStudent) : 'This student');
+
             return response()->json([
                 'success'     => true,
-                'student'     => $name,
-                'scope'       => !empty($scopeParts) ? implode(' • ', $scopeParts) : 'All Class Quizzes',
+                'student'     => $subjectLabel,
+                'scope'       => !empty($scopeParts) ? implode(' • ', $scopeParts) : 'Quiz Attempts',
                 'wrong_count' => 0,
-                'analysis'    => "{$name} has not completed any quizzes in the selected scope yet.",
+                'analysis'    => "{$subjectLabel} has no completed quiz attempts in the selected scope yet.",
             ]);
         }
 
-        if (!$targetStudent) {
+        if (!$isWholeClass && !$targetStudent) {
             $firstAttempt = $attempts->first();
             $targetStudent = $firstAttempt->student ?? $students->firstWhere('id', (int) $firstAttempt->{$attemptUserCol});
         }
 
-        $studentName = $targetStudent ? $this->displayName($targetStudent) : 'Student';
+        $studentMap = $students->keyBy('id');
+        $badgeTitle = $isWholeClass
+            ? 'Whole Class'
+            : ($targetStudent ? $this->displayName($targetStudent) : 'Student');
 
-        if ($request->filled('attempt_id') && $attempts->first()->quiz) {
-            $quizTitle = $attempts->first()->quiz->title;
+        if ($scopeMode === 'attempt' && $attempts->first()->quiz) {
+            $quizTitle   = $attempts->first()->quiz->title;
             $quizSubject = $attempts->first()->quiz->subject;
             $scopeParts[] = $quizSubject ? "{$quizTitle} ({$quizSubject})" : $quizTitle;
         } else {
@@ -205,6 +245,8 @@ class StudentLogController extends Controller
         foreach ($attempts as $attempt) {
             $quizTitle = $attempt->quiz->title ?? 'Quiz';
             $subject   = $attempt->quiz->subject ?? 'General';
+            $respStudent = $attempt->student ?? $studentMap->get((int) $attempt->{$attemptUserCol});
+            $respStudentName = $respStudent ? $this->displayName($respStudent) : 'Student';
 
             foreach ($attempt->responses as $resp) {
                 $totalResponsesChecked++;
@@ -212,11 +254,11 @@ class StudentLogController extends Controller
                     continue;
                 }
 
-                $question = $resp->question;
+                $question     = $resp->question;
                 $studentGiven = $this->formatStudentSubmittedAnswer($question, $resp);
                 $expectedAns  = $this->formatExpectedAnswer($question);
 
-                $wrongQuestions[] = [
+                $entry = [
                     'quiz'           => $quizTitle,
                     'subject'        => $subject,
                     'question'       => $question->prompt_text,
@@ -225,28 +267,40 @@ class StudentLogController extends Controller
                     'student_answer' => $studentGiven,
                     'correct_answer' => $expectedAns,
                 ];
+
+                if ($isWholeClass) {
+                    $entry = ['student_name' => $respStudentName] + $entry;
+                }
+
+                $wrongQuestions[] = $entry;
             }
         }
 
         if ($totalResponsesChecked === 0) {
             return response()->json([
                 'success'     => true,
-                'student'     => $studentName,
+                'student'     => $badgeTitle,
                 'scope'       => implode(' • ', $scopeParts),
                 'wrong_count' => 0,
-                'analysis'    => "Per-question answer details were not recorded for {$studentName}'s older quiz attempt(s), so a question-level diagnosis cannot be generated.",
+                'analysis'    => "Per-question answer details were not recorded for the selected quiz attempt(s), so a question-level diagnosis cannot be generated.",
             ]);
         }
 
-        $wrongQuestions = array_slice($wrongQuestions, 0, 25);
+        $maxItems = $isWholeClass ? 35 : 25;
+        $wrongQuestions = array_slice($wrongQuestions, 0, $maxItems);
         $scopeLabel = implode(' • ', $scopeParts);
 
         try {
-            $analysis = $this->groqService->analyzeStudentStruggles($wrongQuestions, $studentName, $scopeLabel);
+            $analysis = $this->groqService->analyzeStudentStruggles(
+                $wrongQuestions,
+                $isWholeClass ? null : $badgeTitle,
+                $scopeLabel,
+                $isWholeClass
+            );
 
             return response()->json([
                 'success'     => true,
-                'student'     => $studentName,
+                'student'     => $badgeTitle,
                 'scope'       => $scopeLabel,
                 'wrong_count' => count($wrongQuestions),
                 'analysis'    => $analysis,

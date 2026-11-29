@@ -847,35 +847,51 @@ class GroqService
         return array_slice($questionsList, 0, $itemCount);
     }
 
-    public function analyzeStudentStruggles(array $wrongQuestionsData, ?string $studentName = null, ?string $scopeLabel = null): string
-    {
+    public function analyzeStudentStruggles(
+        array $wrongQuestionsData,
+        ?string $studentName = null,
+        ?string $scopeLabel = null,
+        bool $isWholeClass = false
+    ): string {
         if (empty($this->apiKey)) {
             throw new Exception("GROQ_API_KEY is missing in your .env file.");
         }
 
         if (empty($wrongQuestionsData)) {
-            $who = $studentName ?: 'This student';
-            return "Great news! {$who} answered all recorded questions correctly. No learning gaps were detected.";
+            $who = $isWholeClass
+                ? ($scopeLabel ?: 'This class')
+                : ($studentName ?: 'This student');
+            return "Great news! All recorded quiz questions in {$who} were answered correctly. No learning gaps were detected.";
         }
 
         $activeModel = $this->resolveModel();
-        $targetAudience = $studentName ? "for student '{$studentName}'" : "for the class";
-        if ($scopeLabel) {
-            $targetAudience .= " ({$scopeLabel})";
+
+        if ($isWholeClass) {
+            $targetAudience = $scopeLabel
+                ? "across the whole class ({$scopeLabel})"
+                : "across the whole class";
+            $roleInstruction = "You are BrainBalance AI, a helpful elementary school (Grades 1–6) teaching assistant.\n" .
+                               "Review these missed questions {$targetAudience} (each entry includes the student's name, what they answered, and the expected answer):\n\n";
+        } else {
+            $targetAudience = $studentName ? "for student '{$studentName}'" : "for the student";
+            if ($scopeLabel) {
+                $targetAudience .= " ({$scopeLabel})";
+            }
+            $roleInstruction = "You are BrainBalance AI, a helpful elementary school (Grades 1–6) teaching assistant.\n" .
+                               "Review these questions that were answered INCORRECTLY {$targetAudience}:\n\n";
         }
 
-        $prompt = "You are BrainBalance AI, a helpful elementary school (Grades 1–6) teaching assistant.\n" .
-                  "Review these questions that were answered INCORRECTLY {$targetAudience}:\n\n" .
+        $prompt = $roleInstruction .
                   json_encode($wrongQuestionsData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n\n" .
                   "Give a brief, plain-language diagnostic summary for the teacher using ONLY these 3 short sections:\n\n" .
                   "**Topics Missed**\n" .
-                  "• 1–2 short bullet points naming the exact concepts or skills struggled with.\n\n" .
+                  "• 1–2 short bullet points naming the exact concepts or skills struggled with" . ($isWholeClass ? " (mentioning which students missed them if clear)." : ".") . "\n\n" .
                   "**Why It Happened**\n" .
-                  "• 1–2 short bullet points explaining the specific misconception based on what the student answered versus the expected answer.\n\n" .
+                  "• 1–2 short bullet points explaining the specific misconception based on what was answered versus the expected answer.\n\n" .
                   "**Next Steps**\n" .
                   "• 2 quick, practical classroom tips or targeted practice activities for the teacher.\n\n" .
                   "STRICT FORMATTING RULES:\n" .
-                  "- Keep the entire response under 150 words.\n" .
+                  "- Keep the entire response under 160 words.\n" .
                   "- NEVER use tables, grids, pipes (|), or + and - border lines.\n" .
                   "- Use simple bullet points (•) and plain sentences only.";
 

@@ -53,22 +53,28 @@
         </div>
     </div>
 
-    <!-- Groq AI Student Struggle Diagnosis Panel -->
+    <!-- Groq AI Struggle Diagnosis Panel (Whole Class, Individual Student, or Single Attempt) -->
     <div id="studentDiagnosisCard" class="bg-gradient-to-r from-[#F4F0FF] via-white to-[#F2FAFF] border-[3px] border-[#C4B5FD] rounded-3xl p-5 shadow-[0_6px_0_#DDD6FE] mb-6">
         <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-[#EDE9FE] text-[#5B21B6] border border-[#C4B5FD] mb-1.5">
                     🧠 Groq AI Struggle Detection
                 </div>
-                <h2 class="text-lg font-black text-[#0D2B4E]">Diagnose Student Learning Gaps</h2>
+                <h2 class="text-lg font-black text-[#0D2B4E]">Diagnose Class or Student Learning Gaps</h2>
                 <p class="text-xs font-bold text-[#5A7696]">
-                    Select a student below to analyze their overall quiz performance, or click <strong>🔍 Diagnose</strong> on any completed quiz row in the log table.
+                    Diagnose the <strong>whole class</strong> (using the selected classroom filter below), pick a <strong>student</strong>, or click <strong>🔍 Diagnose</strong> on any completed quiz row.
                 </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="diagnoseWholeClass()"
+                        class="h-11 px-4 rounded-xl bg-[#0066D6] hover:bg-[#0052AD] text-white font-black text-sm shadow-[0_4px_0_#004FA8] inline-flex items-center gap-2 transition-all cursor-pointer">
+                    🏫 Diagnose Whole Class
+                </button>
+
                 <select id="diagnoseStudentSelect"
-                        class="h-11 px-3.5 rounded-xl border-2 border-[#C4B5FD] bg-white font-extrabold text-sm text-[#0D2B4E] min-w-[210px]">
+                        class="h-11 px-3.5 rounded-xl border-2 border-[#C4B5FD] bg-white font-extrabold text-sm text-[#0D2B4E] min-w-[200px]">
                     <option value="">Choose a student...</option>
                     @foreach ($students as $student)
                         <option value="{{ $student->id }}" @selected((string) request('student_id') === (string) $student->id)>
@@ -246,7 +252,7 @@
                                     @endif
                                     @if (!empty($log['attempt_id']))
                                         <button type="button"
-                                                onclick="runStudentLogDiagnosis({ attemptId: {{ (int) $log['attempt_id'] }}, studentId: {{ (int) $log['student_id'] }} })"
+                                                onclick="runStudentLogDiagnosis({ scope: 'attempt', attemptId: {{ (int) $log['attempt_id'] }}, studentId: {{ (int) $log['student_id'] }} })"
                                                 class="px-2.5 py-1 rounded-xl bg-[#6C5CE7] hover:bg-[#5B4BC4] text-white text-xs font-black shadow-[0_2px_0_#4834D4] cursor-pointer">
                                             🔍 Diagnose
                                         </button>
@@ -285,6 +291,16 @@
         return escaped.replace(/\*\*(.+?)\*\*/g, '<strong style="color:#5B21B6; display:inline-block; margin-top:6px;">$1</strong>');
     }
 
+    function diagnoseWholeClass() {
+        const classSelect = document.getElementById('filterClassroomSelect');
+        const classroomId = classSelect ? classSelect.value : '';
+
+        runStudentLogDiagnosis({
+            scope: 'class',
+            classroomId: classroomId ? Number(classroomId) : null
+        });
+    }
+
     function diagnoseSelectedStudent() {
         const select = document.getElementById('diagnoseStudentSelect');
         const studentId = select ? select.value : '';
@@ -299,12 +315,13 @@
         const classroomId = classSelect ? classSelect.value : '';
 
         runStudentLogDiagnosis({
+            scope: 'student',
             studentId: Number(studentId),
             classroomId: classroomId ? Number(classroomId) : null
         });
     }
 
-    async function runStudentLogDiagnosis({ attemptId = null, studentId = null, classroomId = null }) {
+    async function runStudentLogDiagnosis({ scope = null, attemptId = null, studentId = null, classroomId = null }) {
         const card = document.getElementById('studentDiagnosisCard');
         const box = document.getElementById('diagnosisResultBox');
         const content = document.getElementById('diagnosisResultContent');
@@ -313,13 +330,15 @@
         const countBadge = document.getElementById('diagnosisCountBadge');
         const select = document.getElementById('diagnoseStudentSelect');
 
-        if (studentId && select) {
+        if (scope === 'student' && studentId && select) {
             select.value = String(studentId);
         }
 
         box.classList.remove('hidden');
         studentBadge.textContent = 'Analyzing...';
-        scopeBadge.textContent = attemptId ? 'Single Quiz Attempt' : 'Student History';
+        scopeBadge.textContent = scope === 'class'
+            ? 'Whole Class'
+            : (attemptId ? 'Single Quiz Attempt' : 'Student History');
         countBadge.classList.add('hidden');
         content.innerHTML = '⏳ <em>Analyzing missed questions and answer patterns with Groq AI...</em>';
 
@@ -336,6 +355,7 @@
                     "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
                 },
                 body: JSON.stringify({
+                    scope: scope,
                     attempt_id: attemptId,
                     student_id: studentId,
                     classroom_id: classroomId
@@ -350,8 +370,8 @@
                 return;
             }
 
-            studentBadge.textContent = data.student || 'Student';
-            scopeBadge.textContent = data.scope || (attemptId ? 'Quiz Attempt' : 'All Class Quizzes');
+            studentBadge.textContent = data.student || (scope === 'class' ? 'Whole Class' : 'Student');
+            scopeBadge.textContent = data.scope || (scope === 'class' ? 'Whole Class' : 'Quiz Attempt');
 
             if (typeof data.wrong_count === 'number' && data.wrong_count > 0) {
                 countBadge.textContent = `${data.wrong_count} missed ${data.wrong_count === 1 ? 'item' : 'items'}`;
