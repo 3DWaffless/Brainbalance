@@ -919,8 +919,6 @@
                 Adaptive Math &amp; English Learning Platform for Grades 1–6
             </p>
             <div style="display:flex;gap:1.25rem;font-size:13px;font-weight:800;">
-                <a href="{{ route('terms') }}" style="color:#0066D6;text-decoration:none;">Terms of Service</a>
-                <a href="{{ route('privacy') }}" style="color:#4FA30D;text-decoration:none;">Privacy Policy</a>
                 <a href="#portal-card" style="color:#D96B00;text-decoration:none;">Back to Top ↑</a>
             </div>
         </div>
