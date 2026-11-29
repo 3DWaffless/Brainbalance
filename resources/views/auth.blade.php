@@ -520,17 +520,13 @@
     <section class="bb-hero">
         {{-- Left Column: Student-Friendly & Professional Value Pitch --}}
         <div style="display:flex;flex-direction:column;gap:1.35rem;">
-            <div style="display:inline-flex;align-items:center;gap:8px;align-self:flex-start;background:#FFFFFF;border:2.5px solid #99E2F5;color:#0066D6;font-size:12.5px;font-weight:900;padding:6px 15px;border-radius:999px;box-shadow:0 4px 0 #D4F1FC;">
-                <span>🎓</span>
-                <span>ELEMENTARY MATH &amp; ENGLISH PLATFORM • GRADES 1–6</span>
-            </div>
 
             <h1 class="font-display" style="font-size:clamp(34px, 4.4vw, 52px);line-height:1.12;color:#0D2B4E;">
                 Where Focused Study Meets <span style="color:#1DC4DF;">Playful</span> <span style="color:#68CC18;">Discovery</span><span style="color:#FF8400;">.</span>
             </h1>
 
             <p style="font-size:17px;font-weight:700;color:#4A688A;line-height:1.6;max-width:560px;">
-                BrainBalance pairs structured Grade 1–6 Math and English modules with smart adaptive quizzes, an AI Study Buddy, and quiz-scoped fastest-time medals stored inside every student’s Treasure Chest.
+                BrainBalance pairs Grade 1–6 Math and English modules with smart adaptive quizzes, an AI Study Buddy for files, and collectible Badges stored inside every student’s Treasure Chest.
             </p>
 
             {{-- Visual Preview Strip Matched to Blue, Lime & Orange --}}
@@ -538,7 +534,7 @@
                 <div class="card-tactile" style="padding:1rem;display:flex;align-items:center;gap:0.75rem;border-color:#93C5FD !important;">
                     <img src="{{ asset('images/1stplace.png') }}" alt="Perfect Score Medal" style="width:46px;height:46px;object-fit:contain;flex-shrink:0;">
                     <div>
-                        <div style="font-size:14px;font-weight:900;color:#0066D6;">Mastery Ribbons</div>
+                        <div style="font-size:14px;font-weight:900;color:#0066D6;">Mastery Badges</div>
                         <div style="font-size:12px;font-weight:700;color:#5A7696;">Score &amp; speed awards</div>
                     </div>
                 </div>
@@ -547,15 +543,15 @@
                     <img src="{{ asset('images/fastestbadge.png') }}" alt="Fastest Time Badge" style="width:46px;height:46px;object-fit:contain;flex-shrink:0;">
                     <div>
                         <div style="font-size:14px;font-weight:900;color:#4FA30D;">Speed Records</div>
-                        <div style="font-size:12px;font-weight:700;color:#5A7696;">Beat your best time</div>
+                        <div style="font-size:12px;font-weight:700;color:#5A7696;">Badges for fastest time</div>
                     </div>
                 </div>
 
                 <div class="card-tactile" style="padding:1rem;display:flex;align-items:center;gap:0.75rem;border-color:#FDBA74 !important;">
                     <img src="{{ asset('images/medalbox.png') }}" alt="Treasure Chest" style="width:46px;height:46px;object-fit:contain;flex-shrink:0;">
                     <div>
-                        <div style="font-size:14px;font-weight:900;color:#D96B00;">Medal Box</div>
-                        <div style="font-size:12px;font-weight:700;color:#5A7696;">Collectible chest UI</div>
+                        <div style="font-size:14px;font-weight:900;color:#D96B00;">Badges</div>
+                        <div style="font-size:12px;font-weight:700;color:#5A7696;">Collectible Badges for Top Scorers</div>
                     </div>
                 </div>
             </div>
@@ -742,7 +738,7 @@
                 </div>
                 <h3 class="font-display" style="font-size:21px;color:#0066D6;margin-bottom:6px;">Classroom Workspaces</h3>
                 <p style="font-size:14.5px;font-weight:700;color:#4A688A;line-height:1.55;">
-                    Join Math and English classes with a class code, read teacher announcements, and track assigned quests in one organized hub.
+                    Join Math and English classes with a class code, read teacher announcements, and track quizzes in one place.
                 </p>
             </div>
 
@@ -752,7 +748,7 @@
                 </div>
                 <h3 class="font-display" style="font-size:21px;color:#4FA30D;margin-bottom:6px;">AI Study Buddy &amp; Review</h3>
                 <p style="font-size:14.5px;font-weight:700;color:#4A688A;line-height:1.55;">
-                    Ask questions while reading lesson modules and review every quiz attempt step-by-step to turn mistakes into mastery.
+                    Ask questions while reading lesson modules and review every quiz attempt step-by-step to master topics.
                 </p>
             </div>
 
@@ -762,14 +758,14 @@
                 </div>
                 <h3 class="font-display" style="font-size:21px;color:#D96B00;margin-bottom:6px;">Fastest-Time Medal Box</h3>
                 <p style="font-size:14.5px;font-weight:700;color:#4A688A;line-height:1.55;">
-                    Every quiz tracks accuracy and completion speed, unlocking ribbons inside your Treasure Chest without stressful public leaderboards.
+                    Every quiz tracks accuracy and completion speed, unlocking badges inside your Treasure Chest.
                 </p>
             </div>
         </div>
     </section>
 
     {{-- =====================================================================
-         INTERACTIVE GRADE 1–6 CURRICULUM & MINI-QUEST PREVIEW
+         INTERACTIVE GRADE 1–6 CURRICULUM & MINI-QUIZ PREVIEW
          ===================================================================== --}}
     <section id="curriculum" class="bb-section" style="padding-top:1rem;">
         <div class="card-tactile" style="padding:2.25rem 1.75rem;border-color:#99E2F5 !important;">

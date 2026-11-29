@@ -356,7 +356,7 @@ class QuizController extends Controller
     {
         $user = Auth::user();
 
-        $query = QuizAttempt::with(['quiz.classroom', 'student'])->latest();
+        $query = QuizAttempt::with(['quiz.classroom', 'student'])->latest()->orderByDesc('id');
 
         if ($user->role === 'admin') {
             // Admins can view all quiz attempts across the platform
@@ -1399,12 +1399,14 @@ class QuizController extends Controller
             $attempts = QuizAttempt::with('student')
                 ->where('quiz_id', $quiz->id)
                 ->latest()
+                ->orderByDesc('id')
                 ->get();
         } else {
             $quiz->loadCount('questions');
             $attempts = QuizAttempt::where('quiz_id', $quiz->id)
                 ->where('student_id', $user->id)
                 ->latest()
+                ->orderByDesc('id')
                 ->get();
         }
 
@@ -1770,30 +1772,41 @@ class QuizController extends Controller
         $finished = $progress['index'] >= $progress['total'];
 
         if ($finished) {
-            $newBadges = [];
+            $persisted = ['attempt' => null, 'new_badges' => []];
 
             try {
-                $newBadges = $this->persistAttempt($progress, true);
+                $persisted = $this->persistAttempt($progress, true);
             } catch (\Throwable $e) {
                 Log::error("Quiz Completion DB Save Error: " . $e->getMessage());
             }
 
+            $attempt   = $persisted['attempt'] ?? null;
+            $newBadges = $persisted['new_badges'] ?? [];
+
+            $summary = [
+                'score'      => $progress['score'],
+                'total'      => $progress['total'],
+                'accuracy'   => $progress['total'] > 0 ? round(($progress['score'] / $progress['total']) * 100, 1) : 0,
+                'level'      => $progress['level'],
+                'max_streak' => $progress['max_streak'],
+                'total_xp'   => $progress['total_xp'],
+                'attempt_id' => $attempt?->id,
+                'new_badges' => $newBadges,
+            ];
+
             Session::forget('quiz_progress');
+            Session::flash('quiz_completed_summary', $summary);
 
             return response()->json([
-                'finished'    => true,
-                'was_correct' => $isCorrect,
-                'earned_xp'   => $earnedXp,
-                'multiplier'  => $streakMultiplier * $difficultyMultiplier,
-                'new_badges'  => $newBadges,
-                'summary'     => [
-                    'score'      => $progress['score'],
-                    'total'      => $progress['total'],
-                    'accuracy'   => $progress['total'] > 0 ? ($progress['score'] / $progress['total']) * 100 : 0,
-                    'level'      => $progress['level'],
-                    'max_streak' => $progress['max_streak'],
-                    'total_xp'   => $progress['total_xp'],
-                ],
+                'finished'     => true,
+                'was_correct'  => $isCorrect,
+                'earned_xp'    => $earnedXp,
+                'multiplier'   => $streakMultiplier * $difficultyMultiplier,
+                'new_badges'   => $newBadges,
+                'attempt_id'   => $attempt?->id,
+                'review_url'   => $attempt ? route('quiz.review', $attempt->id) : null,
+                'redirect_url' => route('quiz.show', $progress['quiz_id']),
+                'summary'      => $summary,
             ]);
         }
 
@@ -1885,14 +1898,18 @@ class QuizController extends Controller
                 QuestionResponse::insert($rows);
             }
 
+            $newBadges = [];
             if ($isCompleted) {
                 $quiz = Quiz::find($progress['quiz_id']);
                 if ($quiz) {
-                    return app(BadgeService::class)->evaluateQuizBadges($quiz, (int) Auth::id());
+                    $newBadges = app(BadgeService::class)->evaluateQuizBadges($quiz, (int) Auth::id());
                 }
             }
 
-            return [];
+            return [
+                'attempt'    => $attempt,
+                'new_badges' => $newBadges,
+            ];
         });
     }
 

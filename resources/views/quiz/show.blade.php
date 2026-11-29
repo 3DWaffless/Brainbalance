@@ -251,6 +251,22 @@
     .btn-kid-play:hover { transform: translateY(-2px); box-shadow: 0 9px 0 #3E8708; }
     .btn-kid-play:active { transform: translateY(4px); box-shadow: 0 3px 0 #3E8708; }
 
+    .kid-completion-banner {
+        background: linear-gradient(135deg, #ECFCCB 0%, #EBF5FF 55%, #FFF7ED 100%);
+        border: 3px solid #68CC18;
+        border-radius: 22px;
+        padding: 18px 20px;
+        margin-top: 16px;
+        margin-bottom: 18px;
+        box-shadow: 0 5px 0 #BEF264;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+        animation: popInCard 0.25s ease;
+    }
+
     .kid-attempts-grid {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -266,6 +282,11 @@
         display: flex;
         flex-direction: column;
         justify-content: space-between;
+    }
+    .kid-attempt-card.latest-highlight {
+        background: linear-gradient(180deg, #F0FDF4 0%, #F4FAFF 100%);
+        border-color: #22C55E;
+        box-shadow: 0 5px 0 #86EFAC;
     }
 
     /* =========================================================
@@ -671,6 +692,7 @@
         $userAttemptsCount = $attempts->count();
         $canAttempt = !$quiz->max_attempts || $userAttemptsCount < $quiz->max_attempts;
         $bestScore = $attempts->max('score');
+        $completedSummary = session('quiz_completed_summary');
     @endphp
 
     <div class="kid-hero-banner">
@@ -715,13 +737,41 @@
         </div>
     </div>
 
-    <div class="quiz-detail-card">
+    <div class="quiz-detail-card" id="studentScoreboardCard">
         <h3 class="font-display" style="font-size: 20px; font-weight: 700; color: #0D2B4E; margin: 0 0 6px 0;">
             🌟 Your Scoreboard
         </h3>
         <p style="font-size: 13px; font-weight: 700; color: #5A7696; margin: 0;">
             Solve puzzles, match pairs, build combo streaks, and unlock treasure chest medals!
         </p>
+
+        @if(is_array($completedSummary))
+            @php
+                $sumAcc = (int) round($completedSummary['accuracy'] ?? 0);
+                $sumTrophy = $sumAcc >= 80 ? '🏆' : ($sumAcc >= 50 ? '🌟' : '🎈');
+                $sumTitle = $sumAcc >= 80 ? 'Amazing Job, Superstar!' : 'Great Effort! Quest Complete!';
+            @endphp
+            <div class="kid-completion-banner">
+                <div style="display: flex; align-items: center; gap: 14px;">
+                    <span style="font-size: 42px;">{{ $sumTrophy }}</span>
+                    <div>
+                        <div style="font-family: 'Fredoka', 'Nunito', sans-serif; font-size: 19px; font-weight: 700; color: #0D2B4E;">
+                            {{ $sumTitle }}
+                        </div>
+                        <div style="font-size: 13px; font-weight: 800; color: #365314; margin-top: 2px;">
+                            Score: <strong>{{ $completedSummary['score'] ?? 0 }} / {{ $completedSummary['total'] ?? $questionCount }}</strong> ({{ $sumAcc }}%)
+                            &bull; ⭐ +{{ $completedSummary['total_xp'] ?? 0 }} XP
+                            &bull; 🔥 {{ $completedSummary['max_streak'] ?? 0 }} Best Streak
+                        </div>
+                    </div>
+                </div>
+                @if(!empty($completedSummary['attempt_id']) && \Illuminate\Support\Facades\Route::has('quiz.review'))
+                    <a href="{{ route('quiz.review', $completedSummary['attempt_id']) }}" class="btn-tactile-primary text-xs py-2.5 px-4">
+                        📊 Review Answers
+                    </a>
+                @endif
+            </div>
+        @endif
 
         @if($attempts->isEmpty())
             <div style="text-align: center; padding: 36px 16px; background: #F4FAFF; border: 2.5px dashed #38BDF8; border-radius: 20px; margin-top: 16px;">
@@ -737,12 +787,16 @@
                     @php
                         $pct = round(($att->score / max(1, $att->total_questions)) * 100);
                         $medal = $pct >= 90 ? '🥇' : ($pct >= 70 ? '🥈' : '⭐');
+                        $isJustFinished = is_array($completedSummary) && (int) ($completedSummary['attempt_id'] ?? 0) === (int) $att->id;
                     @endphp
-                    <div class="kid-attempt-card">
+                    <div class="kid-attempt-card {{ $isJustFinished ? 'latest-highlight' : '' }}">
                         <div>
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                                 <span style="font-size: 11px; font-weight: 900; color: #0066D6; text-transform: uppercase;">
                                     Try #{{ $attempts->count() - $index }}
+                                    @if($isJustFinished)
+                                        <span style="margin-left: 4px; background: #22C55E; color: #fff; padding: 2px 7px; border-radius: 999px; font-size: 10px;">NEW</span>
+                                    @endif
                                 </span>
                                 <span style="font-size: 22px;">{{ $medal }}</span>
                             </div>
@@ -1013,6 +1067,16 @@
 
 @if(Auth::user()->isStudent())
 <script>
+    const completedBadgesFromSession = @json(data_get(session('quiz_completed_summary'), 'new_badges', []));
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (Array.isArray(completedBadgesFromSession) && completedBadgesFromSession.length > 0 && window.showBrainBalanceToast) {
+            completedBadgesFromSession.forEach((badgeAlert, idx) => {
+                window.showBrainBalanceToast(badgeAlert, 4000 + (idx * 350));
+            });
+        }
+    });
+
     let currentQuizId = null;
     let currentQuestionData = null;
     let countdownInterval = null;
@@ -1472,7 +1536,6 @@
         clearInterval(countdownInterval);
         if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 
-        const container = document.getElementById('quizContainer');
         const feedbackContainer = document.getElementById('feedbackContainer');
         const typedInput = document.getElementById('typedAnswer');
         const typedAnswer = typedInput ? typedInput.value : null;
@@ -1519,10 +1582,10 @@
             if (feedbackContainer) {
                 if (isTimeout) {
                     playSound('wrong');
-                    feedbackContainer.innerHTML = `<div class="feedback-banner feedback-wrong">⏰ Time's up! Let's try the next one!</div>`;
+                    feedbackContainer.innerHTML = `<div class="feedback-banner feedback-wrong">⏰ Time's up! ${data.finished ? 'Saving your scoreboard...' : "Let's try the next one!"}</div>`;
                 } else if (wasCorrect) {
                     playSound('correct');
-                    launchConfetti(20);
+                    launchConfetti(data.finished ? 42 : 20);
                     const cheer = encouragingCheers[Math.floor(Math.random() * encouragingCheers.length)];
                     const multMsg = (data.multiplier && data.multiplier > 1) ? ` (${data.multiplier}x Bonus!)` : '';
                     feedbackContainer.innerHTML = `<div class="feedback-banner feedback-correct">${cheer} +${data.earned_xp || 0} Stars${multMsg}</div>`;
@@ -1535,43 +1598,11 @@
 
             setTimeout(() => {
                 if (data.finished) {
-                    playSound('correct');
-                    launchConfetti(42);
-                    const acc = Math.round(data.summary.accuracy || 0);
-                    const trophyEmoji = acc >= 80 ? '🏆' : (acc >= 50 ? '🌟' : '🎈');
-                    const celebrationTitle = acc >= 80 ? 'Amazing Job, Superstar!' : 'Great Effort! Quest Complete!';
-
-                    if (Array.isArray(data.new_badges) && data.new_badges.length > 0 && window.showBrainBalanceToast) {
-                        data.new_badges.forEach((badgeAlert, idx) => {
-                            window.showBrainBalanceToast(badgeAlert, 3500 + (idx * 300));
-                        });
-                    }
-
-                    container.innerHTML = `
-                        <div style="text-align:center; padding: 20px 10px;">
-                            <div style="font-size: 68px; margin-bottom: 10px;">${trophyEmoji}</div>
-                            <h2 class="font-display" style="font-size: 28px; font-weight: 700; color:#0D2B4E; margin-bottom: 8px;">${celebrationTitle}</h2>
-                            <p style="font-size: 16px; font-weight: 800; color:#475569; margin-bottom: 20px;">
-                                You got <strong style="color:#16A34A; font-size: 20px;">${data.summary.score} out of ${data.summary.total}</strong> right! (${acc}%)
-                            </p>
-                            <div style="background: linear-gradient(135deg, #FFF7ED, #EBF5FF); border: 3px solid #FF8400; border-radius: 22px; padding: 18px; margin-bottom: 24px; box-shadow: 0 5px 0 #FDBA74;">
-                                <div style="font-size: 12px; font-weight: 900; color: #C2410C; letter-spacing: 0.6px;">REWARDS EARNED</div>
-                                <div style="font-size: 28px; font-weight: 900; color: #0066D6; margin-top: 4px;">
-                                    +${data.summary.total_xp} XP ⭐
-                                </div>
-                                <div style="font-size: 13px; font-weight: 900; color: #3E8708; margin-top: 6px;">
-                                    Best Streak: 🔥 ${data.summary.max_streak} in a row!
-                                </div>
-                            </div>
-                            <button type="button" class="btn-kid-play" style="width:100%; justify-content:center;" onclick="window.location.reload()">
-                                🎉 See My Scoreboard
-                            </button>
-                        </div>
-                    `;
+                    window.location.href = data.redirect_url || window.location.href;
                 } else {
                     renderQuestion(data);
                 }
-            }, 1350);
+            }, 1150);
         } catch (e) {
             console.error("Quiz submission error:", e);
             alert('An error occurred submitting your answer.');
