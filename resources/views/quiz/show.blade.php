@@ -1542,11 +1542,29 @@
                 body: JSON.stringify(payload)
             });
 
+            const contentType = res.headers.get('content-type') || '';
+
+            // If the controller returned a redirect or HTML page after saving the attempt
+            if (res.redirected || !contentType.includes('application/json')) {
+                const rawBody = await res.text();
+                if (res.ok) {
+                    window.location.href = res.url || window.location.href;
+                    return;
+                }
+                console.error("Server returned non-JSON error after saving:", res.status, rawBody);
+                alert(`Server error (${res.status}) after saving your attempt. Check storage/logs/laravel.log for details.`);
+                window.location.reload();
+                return;
+            }
+
             const data = await res.json();
 
             if (!res.ok) {
                 alert(data.message || data.error || 'Submission failed.');
                 isSubmitting = false;
+                if (res.status === 403) {
+                    window.location.reload();
+                }
                 return;
             }
 
@@ -1572,6 +1590,12 @@
 
             setTimeout(() => {
                 if (data.finished) {
+                    // If backend flashed summary to session and expects a redirect
+                    if (!data.summary && data.redirect_url) {
+                        window.location.href = data.redirect_url;
+                        return;
+                    }
+
                     playSound('correct');
                     launchConfetti(42);
                     const summary = data.summary || {};
@@ -1580,6 +1604,7 @@
                     const celebrationTitle = acc >= 80 ? 'Amazing Job, Superstar!' : 'Great Effort! Quest Complete!';
                     const badgesHtml = buildUnlockedBadgesHtml(data.new_badges);
                     const reviewUrl = data.review_url || (data.attempt_id ? `/quiz/attempt/${data.attempt_id}/review` : null);
+                    const doneUrl = data.redirect_url || window.location.href;
 
                     container.innerHTML = `
                         <div style="text-align:center; padding: 16px 8px;">
@@ -1607,7 +1632,7 @@
                                         📊 Review My Answers
                                     </a>
                                 ` : ''}
-                                <button type="button" class="btn-kid-play" style="width:100%; justify-content:center;" onclick="window.location.reload()">
+                                <button type="button" class="btn-kid-play" style="width:100%; justify-content:center;" onclick="window.location.href='${escapeHtml(doneUrl)}'">
                                     🎉 See My Scoreboard
                                 </button>
                             </div>
