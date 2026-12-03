@@ -27,8 +27,27 @@ class Quiz extends Model
             'config'       => 'array',
             'published_at' => 'datetime',
             'deadline_at'  => 'datetime',
+            'max_attempts' => 'integer',
             'is_published' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Always derive subject from parent Classroom (or Topic if standalone) to prevent cross-subject saves
+        static::saving(function (Quiz $quiz) {
+            if ($quiz->class_id) {
+                $classSubject = Classroom::where('id', $quiz->class_id)->value('subject');
+                if ($classSubject) {
+                    $quiz->subject = $classSubject;
+                }
+            } elseif (empty($quiz->subject) && $quiz->topic_id) {
+                $topicSubject = Topic::where('id', $quiz->topic_id)->value('subject');
+                if ($topicSubject) {
+                    $quiz->subject = $topicSubject;
+                }
+            }
+        });
     }
 
     public function isPublished(): bool

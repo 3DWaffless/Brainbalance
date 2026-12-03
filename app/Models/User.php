@@ -16,7 +16,10 @@ class User extends Authenticatable
         'last_name',
         'role',
         'grade_level',
+        'section',
+        'avatar',
         'avatar_url',
+        'google_id',
     ];
 
     protected $with = [
@@ -138,7 +141,18 @@ class User extends Authenticatable
     public function joinedClasses()
     {
         return $this->belongsToMany(Classroom::class, 'class_student', 'student_id', 'class_id')
+            ->withPivot(['status', 'joined_at', 'validated_by', 'validated_at'])
             ->withTimestamps();
+    }
+
+    public function approvedClasses()
+    {
+        return $this->joinedClasses()->wherePivot('status', 'approved');
+    }
+
+    public function pendingClasses()
+    {
+        return $this->joinedClasses()->wherePivot('status', 'pending');
     }
 
     public function quizAttempts()

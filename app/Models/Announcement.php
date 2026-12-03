@@ -9,6 +9,7 @@ class Announcement extends Model
 {
     protected $fillable = [
         'class_id',
+        'subject',
         'teacher_id',
         'type',
         'title',
@@ -22,13 +23,42 @@ class Announcement extends Model
         'module_id',
         'due_at',
         'points',
+        'max_attempts',
+        'allowed_extensions',
         'module_section_id',
     ];
 
     protected $casts = [
-        'due_at' => 'datetime',
-        'points' => 'integer',
+        'due_at'       => 'datetime',
+        'points'       => 'integer',
+        'max_attempts' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Announcement $announcement) {
+            if (empty($announcement->module_section_id) && request()->filled('module_section_id')) {
+                $sectionId = (int) request()->input('module_section_id');
+                $belongsToClass = ModuleSection::where('id', $sectionId)
+                    ->where('class_id', $announcement->class_id)
+                    ->exists();
+
+                if ($belongsToClass) {
+                    $announcement->module_section_id = $sectionId;
+                }
+            }
+        });
+
+        // Lock announcement subject to its parent classroom so classwork never crosses subjects
+        static::saving(function (Announcement $announcement) {
+            if ($announcement->class_id) {
+                $classSubject = Classroom::where('id', $announcement->class_id)->value('subject');
+                if ($classSubject) {
+                    $announcement->subject = $classSubject;
+                }
+            }
+        });
+    }
 
     public function classroom()
     {
@@ -50,9 +80,39 @@ class Announcement extends Model
         return $this->belongsTo(Module::class, 'module_id');
     }
 
+    public function moduleSection()
+    {
+        return $this->belongsTo(ModuleSection::class, 'module_section_id');
+    }
+
     public function submissions()
     {
         return $this->hasMany(AssignmentSubmission::class, 'announcement_id');
+    }
+
+    /**
+     * Normalized list of allowed file extensions (e.g. ['pdf', 'docx', 'png']).
+     */
+    public function getAllowedExtensionsListAttribute(): array
+    {
+        if (empty($this->allowed_extensions)) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(
+            fn ($ext) => ltrim(strtolower(trim($ext)), '.'),
+            explode(',', (string) $this->allowed_extensions)
+        )));
+    }
+
+    /**
+     * Count how many submission attempts a student has used on this assignment.
+     */
+    public function attemptsUsedBy(int $studentId): int
+    {
+        return $this->submissions()
+            ->where('student_id', $studentId)
+            ->count();
     }
 
     public function getFormattedSizeAttribute(): string
@@ -117,26 +177,5 @@ class Announcement extends Model
             'label' => 'Due in ' . $diff,
             'state' => $hoursLeft <= 24 ? 'urgent' : 'upcoming',
         ];
-    }
-
-    // Inside class Announcement extends Model:
-    protected static function booted(): void
-    {
-        static::creating(function (Announcement $announcement) {
-            if (empty($announcement->module_section_id) && request()->filled('module_section_id')) {$sectionId = (int) request()->input('module_section_id');
-                $belongsToClass = \App\Models\ModuleSection::where('id',$sectionId)
-                    ->where('class_id', $announcement->class_id)
-                    ->exists();
-
-                if ($belongsToClass) {
-                    $announcement->module_section_id =$sectionId;
-                }
-            }
-        });
-    }
-
-    public function moduleSection()
-    {
-        return $this->belongsTo(\App\Models\ModuleSection::class, 'module_section_id');
     }
 }

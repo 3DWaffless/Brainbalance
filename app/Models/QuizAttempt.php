@@ -1,5 +1,4 @@
 <?php
-// FILE: app/Models/QuizAttempt.php
 
 namespace App\Models;
 
@@ -15,6 +14,9 @@ class QuizAttempt extends Model
     protected $fillable = [
         'student_id',
         'quiz_id',
+        'class_id',
+        'subject',
+        'weakest_topic_id',
         'score',
         'total_questions',
         'time_taken_seconds',
@@ -32,9 +34,31 @@ class QuizAttempt extends Model
         'total_xp'           => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        // Always derive class_id and subject from the parent Quiz/Classroom, never session state
+        static::creating(function (QuizAttempt $attempt) {
+            if ($attempt->quiz_id) {
+                $quiz = Quiz::with(['classroom', 'topic'])->find($attempt->quiz_id);
+                if ($quiz) {
+                    $attempt->class_id = $quiz->class_id ?? $attempt->class_id;
+                    $attempt->subject = $quiz->classroom?->subject
+                        ?? $quiz->subject
+                        ?? $quiz->topic?->subject
+                        ?? $attempt->subject;
+                }
+            }
+        });
+    }
+
     public function quiz()
     {
         return $this->belongsTo(Quiz::class, 'quiz_id');
+    }
+
+    public function classroom()
+    {
+        return $this->belongsTo(Classroom::class, 'class_id');
     }
 
     public function student()
