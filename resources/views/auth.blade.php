@@ -684,11 +684,30 @@
                             </div>
                         </div>
 
+                                                @php
+                            $availableSections = (\Illuminate\Support\Facades\Schema::hasTable('classes') && \Illuminate\Support\Facades\Schema::hasColumn('classes', 'section'))
+                                ? \App\Models\Classroom::whereNotNull('section')->where('section', '!=', '')->distinct()->orderBy('section')->pluck('section')
+                                : collect();
+                        @endphp
+                                                @php
+                            $availableSections = (\Illuminate\Support\Facades\Schema::hasTable('classes') && \Illuminate\Support\Facades\Schema::hasColumn('classes', 'section'))
+                                ? \App\Models\Classroom::whereNotNull('section')->where('section', '!=', '')->distinct()->orderBy('section')->pluck('section')
+                                : collect();
+                        @endphp
                         <div class="bb-field" id="reg-section-field">
                             <label for="reg-section" class="bb-label">Class / Section <span style="font-weight:700;color:#64748B;text-transform:none;">(Students)</span></label>
                             <div class="bb-iwrap">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                                <input id="reg-section" name="section" type="text" class="bb-input {{ $errors->has('section') ? 'is-invalid' : '' }}" value="{{ old('section') }}" placeholder="e.g. Grade 1 - Diamond">
+                                @if($availableSections->isNotEmpty())
+                                    <select id="reg-section" name="section" class="bb-input {{ $errors->has('section') ? 'is-invalid' : '' }}">
+                                        <option value="">-- Select Your Section --</option>
+                                        @foreach($availableSections as $secOption)
+                                            <option value="{{ $secOption }}" @selected(old('section') === $secOption)>{{ $secOption }}</option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                    <input id="reg-section" name="section" type="text" class="bb-input {{ $errors->has('section') ? 'is-invalid' : '' }}" value="{{ old('section') }}" placeholder="e.g. Grade 1 - Diamond">
+                                @endif
                             </div>
                             @error('section') <span class="bb-error">{{ $message }}</span> @enderror
                         </div>

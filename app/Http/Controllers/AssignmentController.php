@@ -280,13 +280,32 @@ class AssignmentController extends Controller
             $filePath = $file->store('assignment_submissions', $this->activeDisk());
             $fileName = $file->getClientOriginalName();
         }
+        $maxAttempts = (int) ($announcement->max_attempts ?? 3);
+        if ($maxAttempts < 1) {
+            $maxAttempts = 1;
+        }
 
-        AssignmentSubmission::updateOrCreate(
-            [
-                'announcement_id' => $announcement->id,
-                'student_id'      => $user->id,
-            ],
-            [
+        $previousAttempts = AssignmentSubmission::where('announcement_id', $announcement->id)
+            ->where('student_id', Auth::id())
+            ->count();
+
+        if ($previousAttempts >= $maxAttempts) {
+            return back()->with('error', "You have reached the maximum allowed attempts ({$maxAttempts}) for this assignment.");
+        }
+
+        $nextAttemptNumber = $previousAttempts + 1;
+
+
+        AssignmentSubmission::create([
+
+
+            'announcement_id' => $announcement->id,
+
+
+            'student_id'      => Auth::id(),
+
+
+            'attempt_number'  => $nextAttemptNumber,
                 'answer_text'  => trim((string) $request->answer_text),
                 'file_path'    => $filePath,
                 'file_name'    => $fileName,
