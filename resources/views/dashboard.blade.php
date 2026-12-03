@@ -178,21 +178,40 @@
                                             </span>
                                         @endif
                                     </div>
+                                    @php
+                                        $isPendingEnrollment = !Auth::user()->isTeacher() && (($class->pivot->status ?? 'approved') === 'pending');
+                                        $pendingReqCount = Auth::user()->isTeacher() ? (int) ($class->pending_students_count ?? 0) : 0;
+                                    @endphp
                                     <h4 class="font-black text-sm sm:text-base text-brand-text group-hover:text-brand-coral transition-colors leading-snug">
                                         {{ $class->name }}
                                     </h4>
                                     <p class="text-xs font-bold text-slate-500 mt-1">
                                         {{ ucfirst($class->subject ?? 'General') }}@if($class->section) &bull; Sec. {{ $class->section }}@endif
                                     </p>
+                                    <p class="text-[11px] font-extrabold text-[#0066D6] mt-1.5 flex items-center gap-1">
+                                        <span>🗓️</span>
+                                        <span class="truncate">{{ $class->formatted_schedule }}</span>
+                                    </p>
+                                    @if($pendingReqCount > 0)
+                                        <span class="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-black text-[10px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }}
+                                        </span>
+                                    @endif
                                 </div>
 
                                 <div class="pt-3 border-t-2 border-dashed border-brand-border flex justify-between items-center mt-auto">
                                     <span class="text-[11px] font-extrabold text-slate-500">
                                         👥 {{ $class->students_count ?? 0 }} Learners
                                     </span>
-                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3">
-                                        Enter &rarr;
-                                    </a>
+                                    @if($isPendingEnrollment)
+                                        <span class="px-2.5 py-1 rounded-xl bg-amber-100 border-2 border-amber-300 text-amber-900 font-black text-[10px]">
+                                            ⏳ Pending Approval
+                                        </span>
+                                    @else
+                                        <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3">
+                                            Enter &rarr;
+                                        </a>
+                                    @endif
                                 </div>
                             </div>
                         @endforeach
@@ -350,6 +369,33 @@
                         <option value="Math" @selected(old('subject') === 'Math')>Math</option>
                         <option value="English" @selected(old('subject') === 'English')>English</option>
                     </select>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Section <span class="text-slate-400 normal-case font-bold">(Optional — auto-validates student section)</span></label>
+                    <input type="text" name="section" value="{{ old('section') }}" placeholder="e.g. Grade 1 - Diamond" class="w-full px-3.5 py-2.5 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral">
+                </div>
+
+                <div class="p-3 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8] space-y-2.5">
+                    <label class="block text-[11px] font-black text-[#0066D6] uppercase">🗓️ Class Schedule (Optional)</label>
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $day)
+                            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border-2 border-[#B8E2F8] text-xs font-black text-brand-text cursor-pointer select-none">
+                                <input type="checkbox" name="schedule_days[]" value="{{ $day }}" @checked(in_array($day, (array) old('schedule_days', []))) class="accent-[#0066D6]">
+                                <span>{{ $day }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">Start Time</label>
+                            <input type="time" name="start_time" value="{{ old('start_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">End Time</label>
+                            <input type="time" name="end_time" value="{{ old('end_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text">
+                        </div>
+                    </div>
                 </div>
 
                 <div>

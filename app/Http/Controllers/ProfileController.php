@@ -83,6 +83,7 @@ class ProfileController extends Controller
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name'  => ['nullable', 'string', 'max:255'],
+            'section'    => ['nullable', 'string', 'max:100'],
             'email'      => ['required', 'email', 'max:255', Rule::unique('user_credentials', 'email')->ignore($user->id, 'user_id')],
             'avatar'     => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:5120'],
             'password'   => ['nullable', 'confirmed', Password::min(8)],
@@ -144,6 +145,9 @@ class ProfileController extends Controller
 
         $user->first_name = $data['first_name'];
         $user->last_name  = $data['last_name'] ?? '';
+        if (Schema::hasColumn('users', 'section')) {
+            $user->section = filled($data['section'] ?? null) ? trim($data['section']) : null;
+        }
         $user->save();
 
         $credUpdates = ['email' => $data['email']];

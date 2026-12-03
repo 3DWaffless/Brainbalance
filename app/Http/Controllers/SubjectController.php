@@ -102,13 +102,26 @@ class SubjectController extends Controller
     public function index()
     {
         $user = Auth::user();
+        $hasPivotStatus = Schema::hasTable('class_student') && Schema::hasColumn('class_student', 'status');
 
         if ($user->role === 'admin') {
-            $classes = Classroom::withCount('students')->latest()->get();
+            $query = Classroom::latest();
+            $hasPivotStatus
+                ? $query->withCount(['approvedStudents as students_count', 'pendingStudents as pending_students_count'])
+                : $query->withCount('students');
+            $classes = $query->get();
         } elseif ($user->isTeacher()) {
-            $classes = Classroom::where('teacher_id', $user->id)->withCount('students')->latest()->get();
+            $query = Classroom::where('teacher_id', $user->id)->latest();
+            $hasPivotStatus
+                ? $query->withCount(['approvedStudents as students_count', 'pendingStudents as pending_students_count'])
+                : $query->withCount('students');
+            $classes = $query->get();
         } else {
-            $classes = $user->joinedClasses()->withCount('students')->latest()->get();
+            $query = $user->joinedClasses()->latest();
+            $hasPivotStatus
+                ? $query->withCount(['approvedStudents as students_count'])
+                : $query->withCount('students');
+            $classes = $query->get();
         }
 
         return view('subjects.index', compact('classes'));
@@ -122,8 +135,15 @@ class SubjectController extends Controller
             abort(403);
         }
 
-        if ($user->isStudent() && !$user->joinedClasses->contains($classroom->id)) {
-            abort(403);
+        if ($user->isStudent()) {
+            $membership = $user->joinedClasses()->where('classes.id', $classroom->id)->first();
+            if (!$membership) {
+                abort(403);
+            }
+            if (($membership->pivot->status ?? 'approved') === 'pending') {
+                return redirect()->route('dashboard')
+                    ->with('error', "Your enrollment in {$classroom->name} is pending teacher section approval.");
+            }
         }
 
         $relations = [

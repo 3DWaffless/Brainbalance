@@ -81,6 +81,12 @@
                     </div>
                 </div>
 
+                <!-- Section Field -->
+                <div>
+                    <label for="section" class="block text-[11px] font-black text-[#3E5A7A] uppercase tracking-wider mb-1">Section <span class="text-slate-400 normal-case font-bold">(Used for automatic classroom enrollment verification)</span></label>
+                    <input type="text" id="section" name="section" value="{{ old('section', Auth::user()->section) }}" placeholder="e.g. Grade 1 - Diamond" class="w-full px-4 py-3 rounded-[16px] border-[3px] border-[#B8E2F8] bg-[#F2FAFF] font-extrabold text-sm text-[#0D2B4E] focus:outline-none focus:border-[#0066D6] focus:bg-white transition-colors">
+                </div>
+
                 <!-- Email Field -->
                 <div>
                     <label for="email" class="block text-[11px] font-black text-[#3E5A7A] uppercase tracking-wider mb-1">Email address</label>

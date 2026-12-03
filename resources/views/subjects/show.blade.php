@@ -7,6 +7,11 @@
 @php
     $isTeacherOrAdmin = Auth::user()->isTeacher() || Auth::user()->role === 'admin';
 
+    $allClassMembers = $classroom->students ?? collect();
+    $pendingStudents = $allClassMembers->filter(fn ($st) => ($st->pivot->status ?? 'approved') === 'pending')->values();
+    $approvedClassStudents = $allClassMembers->filter(fn ($st) => ($st->pivot->status ?? 'approved') !== 'pending')->values();
+    $classroom->setRelation('students', $approvedClassStudents);
+
     $studentClassBadges = Auth::user()->isStudent()
         ? \App\Models\StudentBadge::with(['badge', 'quiz'])
             ->where('student_id', Auth::id())
@@ -229,22 +234,27 @@
                         {{ $classroom->description }}
                     </p>
                 @endif
-                @if($classroom->teacher)
-                    <p class="text-xs font-extrabold text-slate-500 mt-1">
-                        🧑‍🏫 Teacher: <span class="text-brand-text">{{ $classroom->teacher->first_name }} {{ $classroom->teacher->last_name }}</span>
-                    </p>
-                @endif
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-extrabold text-slate-600 mt-1.5">
+                    @if($classroom->teacher)
+                        <span>🧑‍🏫 Teacher: <span class="text-brand-text">{{ $classroom->teacher->first_name }} {{ $classroom->teacher->last_name }}</span></span>
+                    @endif
+                    <span>🏷️ Section: <span class="text-brand-text">{{ $classroom->section ?? 'All Sections' }}</span></span>
+                    <span class="text-[#0066D6]">🗓️ {{ $classroom->formatted_schedule }}</span>
+                </div>
             </div>
         </div>
 
         @if($classroom->class_code || $classroom->code)
-            <div class="flex items-center gap-3 bg-white border-3 border-purple-200 px-4 py-2.5 rounded-2xl self-start sm:self-auto shadow-2xs">
+            <div class="flex flex-wrap items-center gap-2.5 bg-white border-3 border-purple-200 px-4 py-2.5 rounded-2xl self-start sm:self-auto shadow-2xs">
                 <div>
                     <div class="text-[10px] font-black text-purple-400 uppercase tracking-widest">Class Code</div>
                     <div id="classCodeText" class="text-lg font-black text-brand-purple tracking-widest">{{ $classroom->class_code ?? $classroom->code }}</div>
                 </div>
                 <button type="button" onclick="copyClassCode()" class="btn-tactile-ghost text-xs py-1.5 px-2.5 cursor-pointer" title="Copy Class Code">
                     📋 Copy
+                </button>
+                <button type="button" onclick="document.getElementById('class-qr-modal')?.classList.remove('hidden')" class="px-3 py-1.5 rounded-xl bg-[#E0F7FC] hover:bg-[#CFFAFE] border-2 border-[#38BDF8] text-[#0066D6] font-black text-xs cursor-pointer" title="Show Scannable QR Code">
+                    📱 QR Join
                 </button>
             </div>
         @endif
@@ -1215,6 +1225,80 @@
                 <p class="text-xs font-bold text-slate-400 text-center py-4">No quizzes created for this class yet.</p>
             @endif
         </div>
+
+        @if($isTeacherOrAdmin && $pendingStudents->count() > 0)
+            <!-- PENDING SECTION APPROVALS CARD -->
+            <div class="card-tactile border-amber-400 bg-amber-50/60">
+                <div class="flex items-center justify-between gap-2 mb-3 pb-2.5 border-b-3 border-dashed border-amber-300">
+                    <h3 class="font-display text-base font-bold text-amber-950 flex items-center gap-1.5">
+                        ⏳ Pending Approvals
+                    </h3>
+                    <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">
+                        {{ $pendingStudents->count() }}
+                    </span>
+                </div>
+                <p class="text-[11px] font-bold text-amber-900 mb-3">
+                    These students joined with a different section than <strong>{{ $classroom->section ?? 'N/A' }}</strong>:
+                </p>
+                <div class="flex flex-col gap-2.5">
+                    @foreach($pendingStudents as $pStudent)
+                        <div class="p-3 rounded-2xl bg-white border-2 border-amber-300 flex flex-col gap-2">
+                            <div>
+                                <div class="font-black text-xs text-brand-text">{{ $pStudent->first_name }} {{ $pStudent->last_name }}</div>
+                                <div class="text-[11px] font-extrabold text-amber-800">
+                                    Student Section: <span class="underline">{{ $pStudent->section ?: 'Not Set' }}</span>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <form method="POST" action="{{ route('classes.students.approve', [$classroom->id, $pStudent->id]) }}" class="flex-1">
+                                    @csrf
+                                    <button type="submit" class="w-full py-1.5 px-2.5 rounded-xl bg-[#68CC18] hover:bg-[#55B310] text-white font-black text-xs cursor-pointer">
+                                        ✓ Approve
+                                    </button>
+                                </form>
+                                <form method="POST" action="{{ route('classes.students.reject', [$classroom->id, $pStudent->id]) }}" class="flex-1" onsubmit="return confirm('Decline enrollment request from {{ addslashes($pStudent->first_name) }}?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="w-full py-1.5 px-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 font-black text-xs cursor-pointer">
+                                        ✕ Decline
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
+        @if($classroom->class_code || $classroom->code)
+            <!-- QR CODE JOIN MODAL -->
+            <div id="class-qr-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-[#0D2B4E]/60 backdrop-blur-xs p-4">
+                <div class="card-tactile max-w-sm w-full bg-white border-4 border-[#1DC4DF] p-6 text-center relative shadow-2xl">
+                    <button type="button" onclick="document.getElementById('class-qr-modal')?.classList.add('hidden')"
+                            class="absolute top-4 right-4 w-8 h-8 rounded-full bg-brand-coral text-white font-black flex items-center justify-center cursor-pointer">
+                        ✕
+                    </button>
+                    <span class="inline-block px-3 py-0.5 rounded-full bg-[#E0F7FC] text-[#0066D6] font-black text-[10px] uppercase tracking-wider mb-1">
+                        Instant Classroom Invite
+                    </span>
+                    <h3 class="font-display text-xl font-bold text-brand-text">{{ $classroom->name }}</h3>
+                    <p class="text-xs font-bold text-slate-500 mt-1">Scan this QR code with a phone or tablet camera to join immediately.</p>
+
+                    <div class="my-4 p-4 bg-[#F2FAFF] border-3 border-[#B8E2F8] rounded-3xl inline-flex items-center justify-center">
+                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data={{ urlencode($classroom->join_url) }}"
+                             alt="QR Code for {{ $classroom->name }}"
+                             class="w-48 h-48 rounded-xl bg-white p-2 border border-sky-200">
+                    </div>
+
+                    <div class="text-xs font-black text-brand-purple tracking-widest mb-2">
+                        CODE: {{ $classroom->class_code ?? $classroom->code }}
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-bold text-slate-600 break-all select-all">
+                        {{ $classroom->join_url }}
+                    </div>
+                </div>
+            </div>
+        @endif
 
         <!-- STUDENTS CARD -->
         <div class="card-tactile">

@@ -2,6 +2,9 @@
 @if (auth()->check() && (auth()->user()->role === 'admin' || (auth()->user()->role === 'teacher' && (int) $classroom->teacher_id === (int) auth()->id())))
     @php
         $joinCode = $classroom->class_code ?? $classroom->code ?? 'N/A';
+        $selectedDays = (array) old('schedule_days', is_array($classroom->schedule_days ?? null) ? $classroom->schedule_days : []);
+        $startVal = old('start_time', $classroom->start_time ? substr((string) $classroom->start_time, 0, 5) : '');
+        $endVal   = old('end_time', $classroom->end_time ? substr((string) $classroom->end_time, 0, 5) : '');
     @endphp
 
     <div class="inline-flex flex-wrap items-center gap-2.5">
@@ -24,7 +27,7 @@
 
     <div id="edit-classroom-modal-{{ $classroom->id }}"
          class="hidden fixed inset-0 z-50 flex items-center justify-center bg-[#0D2B4E]/50 backdrop-blur-xs p-4">
-        <div class="relative w-full max-w-lg bg-white border-4 border-[#B3E5FC] rounded-[30px] p-6 sm:p-7 shadow-[0_14px_0_#D4F1FC,0_25px_50px_rgba(13,43,78,0.25)]">
+        <div class="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white border-4 border-[#B3E5FC] rounded-[30px] p-6 sm:p-7 shadow-[0_14px_0_#D4F1FC,0_25px_50px_rgba(13,43,78,0.25)]">
             <div class="flex items-center justify-between mb-4">
                 <div>
                     <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase bg-[#E0F7FC] text-[#0066D6] border border-[#B3E5FC]">
@@ -63,14 +66,38 @@
 
                     <div>
                         <label class="block text-xs font-black uppercase tracking-wide text-[#3E5A7A] mb-1">Section</label>
-                        <input type="text" name="section" value="{{ old('section', $classroom->section ?? '') }}" placeholder="e.g., Grade 4 - Sapphire"
+                        <input type="text" name="section" value="{{ old('section', $classroom->section ?? '') }}" placeholder="e.g., Grade 1 - Diamond"
                                class="w-full h-11 px-4 rounded-2xl border-[3px] border-[#B8E2F8] bg-[#F2FAFF] focus:bg-white focus:border-[#0066D6] font-extrabold text-sm text-[#0D2B4E] outline-none">
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8] space-y-2.5">
+                    <label class="block text-xs font-black uppercase tracking-wide text-[#0066D6]">🗓️ Class Schedule</label>
+                    <div class="flex flex-wrap gap-1.5">
+                        @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $day)
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border-2 border-[#B8E2F8] text-xs font-black text-[#0D2B4E] cursor-pointer select-none">
+                                <input type="checkbox" name="schedule_days[]" value="{{ $day }}" @checked(in_array($day, $selectedDays, true)) class="accent-[#0066D6]">
+                                <span>{{ $day }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-black uppercase text-[#5A7696] mb-1">Start Time</label>
+                            <input type="time" name="start_time" value="{{ $startVal }}"
+                                   class="w-full h-10 px-3 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-[#0D2B4E] outline-none focus:border-[#0066D6]">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black uppercase text-[#5A7696] mb-1">End Time</label>
+                            <input type="time" name="end_time" value="{{ $endVal }}"
+                                   class="w-full h-10 px-3 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-[#0D2B4E] outline-none focus:border-[#0066D6]">
+                        </div>
                     </div>
                 </div>
 
                 <div>
                     <label class="block text-xs font-black uppercase tracking-wide text-[#3E5A7A] mb-1">Description</label>
-                    <textarea name="description" rows="3" placeholder="Class schedule, learning goals, or welcome message..."
+                    <textarea name="description" rows="2" placeholder="Learning goals or welcome message..."
                               class="w-full p-3.5 rounded-2xl border-[3px] border-[#B8E2F8] bg-[#F2FAFF] focus:bg-white focus:border-[#0066D6] font-bold text-sm text-[#0D2B4E] outline-none">{{ old('description', $classroom->description ?? '') }}</textarea>
                 </div>
 
@@ -80,7 +107,7 @@
                         <div class="text-base font-black tracking-widest text-[#0066D6]">{{ $joinCode }}</div>
                     </div>
                     <button type="submit" form="regen-code-form-{{ $classroom->id }}"
-                            onclick="return confirm('Generate a new join code? The old code will stop working for new students.');"
+                            onclick="return confirm('Generate a new join code and QR link? The old code will stop working for new students.');"
                             class="px-3 py-1.5 rounded-xl bg-white hover:bg-[#E0F2FE] text-[#0066D6] font-black text-xs border-2 border-[#B8E2F8] cursor-pointer">
                         🔄 New Code
                     </button>

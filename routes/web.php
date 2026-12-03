@@ -79,6 +79,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [ClassroomController::class, 'dashboard'])->name('dashboard');
     Route::post('/classes', [ClassroomController::class, 'store'])->name('classes.store');
     Route::post('/classes/join', [ClassroomController::class, 'join'])->name('classes.join');
+    Route::get('/classes/join/{token}', [ClassroomController::class, 'joinByQr'])->name('classes.join.qr');
+    Route::post('/classes/{classroom}/students/{student}/approve', [ClassroomController::class, 'approveStudent'])->name('classes.students.approve');
+    Route::delete('/classes/{classroom}/students/{student}/reject', [ClassroomController::class, 'rejectStudent'])->name('classes.students.reject');
     Route::get('/classes/{classroom}/edit', [ClassroomController::class, 'edit'])->name('classes.edit');
     Route::put('/classes/{classroom}', [ClassroomController::class, 'update'])->name('classes.update');
     Route::post('/classes/{classroom}/regenerate-code', [ClassroomController::class, 'regenerateCode'])->name('classes.regenerate-code');

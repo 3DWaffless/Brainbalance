@@ -681,6 +681,15 @@
                             </div>
                         </div>
 
+                        <div class="bb-field" id="reg-section-field">
+                            <label for="reg-section" class="bb-label">Class / Section <span style="font-weight:700;color:#64748B;text-transform:none;">(Students)</span></label>
+                            <div class="bb-iwrap">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                <input id="reg-section" name="section" type="text" class="bb-input {{ $errors->has('section') ? 'is-invalid' : '' }}" value="{{ old('section') }}" placeholder="e.g. Grade 1 - Diamond">
+                            </div>
+                            @error('section') <span class="bb-error">{{ $message }}</span> @enderror
+                        </div>
+
                         <div class="bb-field">
                             <label for="reg-email" class="bb-label" id="reg-email-label">Email</label>
                             <div class="bb-iwrap">
