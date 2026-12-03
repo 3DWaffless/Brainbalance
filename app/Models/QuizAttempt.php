@@ -1,4 +1,5 @@
 <?php
+// FILE: app/Models/QuizAttempt.php
 
 namespace App\Models;
 
@@ -36,7 +37,6 @@ class QuizAttempt extends Model
 
     protected static function booted(): void
     {
-        // Always derive class_id and subject from the parent Quiz/Classroom, never session state
         static::creating(function (QuizAttempt $attempt) {
             if ($attempt->quiz_id) {
                 $quiz = Quiz::with(['classroom', 'topic'])->find($attempt->quiz_id);

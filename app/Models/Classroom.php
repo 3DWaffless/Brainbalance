@@ -45,18 +45,12 @@ class Classroom extends Model
         });
     }
 
-    /**
-     * URL encoded into the class Join QR Code.
-     */
     public function getJoinUrlAttribute(): string
     {
         $token = $this->qr_token ?: $this->code;
         return url("/classes/join/{$token}");
     }
 
-    /**
-     * Human-readable schedule summary (e.g. "Mon, Wed, Fri • 08:00 AM - 09:00 AM").
-     */
     public function getFormattedScheduleAttribute(): string
     {
         $days = is_array($this->schedule_days) ? implode(', ', $this->schedule_days) : '';
@@ -71,9 +65,6 @@ class Classroom extends Model
         return trim(implode(' • ', array_filter([$days, $time]))) ?: 'No schedule set';
     }
 
-    /**
-     * Validate whether a student belongs to this class's assigned section.
-     */
     public function matchesStudentSection(User $student): bool
     {
         if (empty($this->section)) {

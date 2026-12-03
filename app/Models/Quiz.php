@@ -34,7 +34,6 @@ class Quiz extends Model
 
     protected static function booted(): void
     {
-        // Always derive subject from parent Classroom (or Topic if standalone) to prevent cross-subject saves
         static::saving(function (Quiz $quiz) {
             if ($quiz->class_id) {
                 $classSubject = Classroom::where('id', $quiz->class_id)->value('subject');

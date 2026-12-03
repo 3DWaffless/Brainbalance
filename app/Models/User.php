@@ -27,12 +27,6 @@ class User extends Authenticatable
         'progress',
     ];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Normalized 1-to-1 Relationships
-    |--------------------------------------------------------------------------
-    */
-
     public function credential(): HasOne
     {
         return $this->hasOne(UserCredential::class);
@@ -42,12 +36,6 @@ class User extends Authenticatable
     {
         return $this->hasOne(UserProgress::class);
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Authenticatable Overrides (Delegates to user_credentials)
-    |--------------------------------------------------------------------------
-    */
 
     public function getAuthPassword(): ?string
     {
@@ -75,12 +63,6 @@ class User extends Authenticatable
     {
         return (string) ($this->credential?->email ?? '');
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Compatibility Accessors (Keeps existing Blade views working)
-    |--------------------------------------------------------------------------
-    */
 
     public function getNameAttribute(): string
     {
@@ -111,12 +93,6 @@ class User extends Authenticatable
     {
         return (float) ($this->progress?->skill_rating ?? 1000.00);
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Role Helpers & Domain Relationships
-    |--------------------------------------------------------------------------
-    */
 
     public function isStudent(): bool
     {
@@ -179,15 +155,6 @@ class User extends Authenticatable
         return $this->hasMany(BadgeNotification::class, 'student_id');
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Gamification & XP Methods (Reads/Writes user_progress)
-    |--------------------------------------------------------------------------
-    */
-
-    /**
-     * Single source of truth for the user's cumulative XP.
-     */
     public function getCurrentXpAttribute(): int
     {
         if ($this->progress) {
@@ -197,33 +164,21 @@ class User extends Authenticatable
         return (int) $this->quizAttempts()->sum('total_xp');
     }
 
-    /**
-     * Current level (Level 1 starts at 0 XP; +1 level every 1,000 XP).
-     */
     public function getCurrentLevelAttribute(): int
     {
         return (int) floor($this->current_xp / 1000) + 1;
     }
 
-    /**
-     * XP earned within the current level (0 - 999).
-     */
     public function getLevelXpAttribute(): int
     {
         return $this->current_xp % 1000;
     }
 
-    /**
-     * Percentage fill (12 - 100) for the sidebar & dashboard XP progress bars.
-     */
     public function getLevelProgressPercentAttribute(): int
     {
         return (int) min(100, max(12, round(($this->level_xp / 1000) * 100)));
     }
 
-    /**
-     * Atomically add XP to the user_progress record and return the fresh XP payload.
-     */
     public function addXp(int $earnedXp): array
     {
         $progress = $this->progress()->firstOrCreate(
@@ -246,9 +201,6 @@ class User extends Authenticatable
         return $this->xpPayload();
     }
 
-    /**
-     * Re-sync the user's stored XP and level in user_progress with the sum of all QuizAttempts.
-     */
     public function syncXpFromAttempts(): array
     {
         $summed = (int) $this->quizAttempts()->sum('total_xp');
@@ -267,9 +219,6 @@ class User extends Authenticatable
         return $this->xpPayload();
     }
 
-    /**
-     * Standardized XP payload returned in JSON responses for live UI updates.
-     */
     public function xpPayload(): array
     {
         return [

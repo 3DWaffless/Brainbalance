@@ -1917,18 +1917,18 @@ class QuizController extends Controller
             if ($user) {
                 $xpPayload = $user->addXp((int) ($progress['total_xp'] ?? 0));
 
-                $userColumns = Schema::getColumnListing('users');
-                if ($isCompleted && in_array('skill_rating', $userColumns, true)) {
+                if ($isCompleted && $user->progress) {
                     $accuracy = $progress['total'] > 0 ? ($progress['score'] / $progress['total']) : 0;
-                    $currentRating = $user->skill_rating ?? 1200;
+                    $currentRating = (float) ($user->progress->skill_rating ?? 1000.00);
                     if ($accuracy >= 0.8) {
-                        $user->skill_rating = $currentRating + 30;
+                        $newRating = $currentRating + 30;
                     } elseif ($accuracy >= 0.5) {
-                        $user->skill_rating = $currentRating + 10;
+                        $newRating = $currentRating + 10;
                     } else {
-                        $user->skill_rating = max(800, $currentRating - 20);
+                        $newRating = max(800, $currentRating - 20);
                     }
-                    $user->save();
+                    $user->progress->forceFill(['skill_rating' => $newRating])->save();
+                    $user->refresh();
                 }
             }
         } catch (\Throwable $e) {

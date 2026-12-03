@@ -36,9 +36,6 @@ class AssignmentSubmission extends Model
         });
     }
 
-    /**
-     * Uppercase extension label for UI badges (e.g. "PDF", "DOCX", "PNG").
-     */
     public function getExtensionLabelAttribute(): string
     {
         $ext = $this->file_extension ?: pathinfo((string) $this->file_name, PATHINFO_EXTENSION);

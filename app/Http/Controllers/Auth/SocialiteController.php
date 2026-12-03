@@ -65,7 +65,7 @@ class SocialiteController extends Controller
         $hasGoogleIdCol = Schema::hasColumn('users', 'google_id');
 
         // 1. Existing user -> sign in without creating a new account
-        $existingUser = User::where('email', $email)
+        $existingUser = User::whereHas('credential', fn($q) => $q->where('email', $email))
             ->when($hasGoogleIdCol, fn($q) => $q->orWhere('google_id', $googleId))
             ->first();
 
@@ -152,13 +152,13 @@ class SocialiteController extends Controller
             'role'       => 'required|in:student,teacher',
             'first_name' => 'required|string|max:255',
             'last_name'  => 'required|string|max:255',
-            'email'      => 'required|email|max:255|unique:users,email',
+            'email'      => 'required|email|max:255|unique:user_credentials,email',
             'password'   => 'required|string|min:8|confirmed',
             'avatar'     => 'nullable|image|mimes:jpg,jpeg,png,gif,webp|max:2048',
         ]);
 
         $hasGoogleIdCol = Schema::hasColumn('users', 'google_id');
-        $alreadyExists = User::where('email', $googleData['email'])
+        $alreadyExists = User::whereHas('credential', fn($q) => $q->where('email', $googleData['email']))
             ->when($hasGoogleIdCol, fn($q) => $q->orWhere('google_id', $googleData['google_id']))
             ->exists();
 
@@ -178,21 +178,13 @@ class SocialiteController extends Controller
 
         $user = DB::transaction(function () use ($request, $googleData, $avatarUrl, $hasGoogleIdCol) {
             $newUser = new User();
+            $newUser->first_name = $request->first_name;
+            $newUser->last_name  = $request->last_name;
+            $newUser->role       = $request->role;
 
-            if (Schema::hasColumn('users', 'name')) {
-                $newUser->name = trim($request->first_name . ' ' . $request->last_name);
+            if (Schema::hasColumn('users', 'section') && $request->filled('section')) {
+                $newUser->section = $request->section;
             }
-            if (Schema::hasColumn('users', 'first_name')) {
-                $newUser->first_name = $request->first_name;
-            }
-            if (Schema::hasColumn('users', 'last_name')) {
-                $newUser->last_name = $request->last_name;
-            }
-
-            $newUser->email    = $googleData['email'];
-            $newUser->password = Hash::make($request->password);
-            $newUser->role     = $request->role;
-
             if (Schema::hasColumn('users', 'avatar_url')) {
                 $newUser->avatar_url = $avatarUrl;
             }
@@ -202,13 +194,22 @@ class SocialiteController extends Controller
             if ($hasGoogleIdCol) {
                 $newUser->google_id = $googleData['google_id'];
             }
-            if (Schema::hasColumn('users', 'email_verified_at')) {
-                $newUser->email_verified_at = now();
-            }
 
             $newUser->save();
 
-            return $newUser;
+            $newUser->credential()->create([
+                'email'             => $googleData['email'],
+                'password'          => Hash::make($request->password),
+                'email_verified_at' => now(),
+            ]);
+
+            $newUser->progress()->create([
+                'total_xp'     => 0,
+                'level'        => 1,
+                'skill_rating' => 1000.00,
+            ]);
+
+            return $newUser->load(['credential', 'progress']);
         });
 
         $request->session()->forget('google_signup_data');

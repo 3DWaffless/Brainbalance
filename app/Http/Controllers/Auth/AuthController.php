@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class AuthController extends Controller
@@ -36,7 +37,6 @@ class AuthController extends Controller
                 return redirect()->route('admin.dashboard');
             }
 
-            // Regular users go here
             return redirect()->intended(route('dashboard'));
         }
 
@@ -58,26 +58,37 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
-        // 1. Validate matching inputs from auth.blade.php
         $validated = $request->validate([
-            'first_name' => 'required|string|max:255',
-            'last_name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'password' => 'required|string|min:8|confirmed',
-            'role' => 'required|in:student,teacher',
+            'first_name'  => 'required|string|max:255',
+            'last_name'   => 'required|string|max:255',
+            'email'       => 'required|string|email|max:255|unique:user_credentials,email',
+            'password'    => 'required|string|min:8|confirmed',
+            'role'        => 'required|in:student,teacher',
+            'grade_level' => 'nullable|string|max:50',
+            'section'     => 'nullable|string|max:100',
         ]);
 
-        // 2. Insert user into Supabase database (including concatenated 'name')
-        User::create([
-            'first_name' => $validated['first_name'],
-            'last_name' => $validated['last_name'],
-            'name' => trim($validated['first_name'] . ' ' . $validated['last_name']),
-            'email' => $validated['email'],
-            'password' => Hash::make($validated['password']),
-            'role' => $validated['role'],
-        ]);
+        DB::transaction(function () use ($validated) {
+            $user = User::create([
+                'first_name'  => $validated['first_name'],
+                'last_name'   => $validated['last_name'],
+                'role'        => $validated['role'],
+                'grade_level' => $validated['grade_level'] ?? null,
+                'section'     => $validated['section'] ?? null,
+            ]);
 
-        // 3. Redirect to login page with success notification without auto-logging in
+            $user->credential()->create([
+                'email'    => $validated['email'],
+                'password' => Hash::make($validated['password']),
+            ]);
+
+            $user->progress()->create([
+                'total_xp'     => 0,
+                'level'        => 1,
+                'skill_rating' => 1000.00,
+            ]);
+        });
+
         return redirect()->route('login')
             ->with('status', 'Account created successfully! Please log in to continue.');
     }

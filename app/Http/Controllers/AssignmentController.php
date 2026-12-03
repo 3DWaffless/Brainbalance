@@ -328,12 +328,15 @@ class AssignmentController extends Controller
 
             $student = $submission->student;
             if ($student && $xpDelta !== 0) {
-                $updatedTotalXp = max(0, (int) ($student->total_xp ?? 0) + $xpDelta);
-                $student->total_xp = $updatedTotalXp;
-                if (Schema::hasColumn('users', 'level')) {
-                    $student->level = max(1, (int) floor($updatedTotalXp / 1000) + 1);
-                }
-                $student->save();
+                $progress = $student->progress()->firstOrCreate(
+                    ['user_id' => $student->id],
+                    ['total_xp' => 0, 'level' => 1, 'skill_rating' => 1000.00]
+                );
+                $updatedTotalXp = max(0, (int) $progress->total_xp + $xpDelta);
+                $progress->total_xp = $updatedTotalXp;
+                $progress->level = max(1, (int) floor($updatedTotalXp / 1000) + 1);
+                $progress->save();
+                $student->setRelation('progress', $progress);
             }
         });
 

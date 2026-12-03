@@ -24,7 +24,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Register custom authentication provider backed by user_credentials
         Auth::provider('credential_eloquent', function ($app, array $config) {
             return new CredentialUserProvider($app['hash'], $config['model']);
         });
@@ -43,7 +42,6 @@ class AppServiceProvider extends ServiceProvider
             }
         }
 
-        // Automatically log student logins and new registrations
         Event::listen(Login::class, function (Login $event) {
             if ($event->user instanceof User && $event->user->role === 'student') {
                 StudentActivityLog::record($event->user, 'Student Logged In', 'auth', 'Signed in to BrainBalance');
@@ -56,7 +54,6 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        // Warn in laravel.log instead of crashing the page when a view lazy-loads a relationship
         Model::preventLazyLoading(!app()->isProduction());
         Model::handleLazyLoadingViolationUsing(function ($model, $relation) {
             $class = get_class($model);

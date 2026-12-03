@@ -49,24 +49,32 @@ class AdminController extends Controller
         $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name'  => 'required|string|max:255',
-            'email'      => 'required|email|max:255|unique:users,email',
+            'email'      => 'required|email|max:255|unique:user_credentials,email',
             'password'   => 'required|string|min:8',
+            'section'    => 'nullable|string|max:100',
         ]);
 
-        $student = new User();
-        if (Schema::hasColumn('users', 'name')) {
-            $student->name = trim($request->first_name . ' ' . $request->last_name);
-        }
-        if (Schema::hasColumn('users', 'first_name')) {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request) {
+            $student = new User();
             $student->first_name = $request->first_name;
-        }
-        if (Schema::hasColumn('users', 'last_name')) {
-            $student->last_name = $request->last_name;
-        }
-        $student->email = $request->email;
-        $student->password = Hash::make($request->password);
-        $student->role = 'student';
-        $student->save();
+            $student->last_name  = $request->last_name;
+            $student->role       = 'student';
+            if ($request->filled('section')) {
+                $student->section = $request->section;
+            }
+            $student->save();
+
+            $student->credential()->create([
+                'email'    => $request->email,
+                'password' => Hash::make($request->password),
+            ]);
+
+            $student->progress()->create([
+                'total_xp'     => 0,
+                'level'        => 1,
+                'skill_rating' => 1000.00,
+            ]);
+        });
 
         return back()->with('success', 'Student account created successfully.');
     }
@@ -78,26 +86,23 @@ class AdminController extends Controller
         $request->validate([
             'first_name' => 'required|string|max:255',
             'last_name'  => 'required|string|max:255',
-            'email'      => 'required|email|max:255|unique:users,email,' . $user->id,
+            'email'      => 'required|email|max:255|unique:user_credentials,email,' . $user->id . ',user_id',
             'password'   => 'nullable|string|min:8',
+            'section'    => 'nullable|string|max:100',
         ]);
 
-        if (Schema::hasColumn('users', 'name')) {
-            $user->name = trim($request->first_name . ' ' . $request->last_name);
+        $user->first_name = $request->first_name;
+        $user->last_name  = $request->last_name;
+        if ($request->has('section')) {
+            $user->section = $request->section;
         }
-        if (Schema::hasColumn('users', 'first_name')) {
-            $user->first_name = $request->first_name;
-        }
-        if (Schema::hasColumn('users', 'last_name')) {
-            $user->last_name = $request->last_name;
-        }
-        $user->email = $request->email;
-
-        if ($request->filled('password')) {
-            $user->password = Hash::make($request->password);
-        }
-
         $user->save();
+
+        $credUpdates = ['email' => $request->email];
+        if ($request->filled('password')) {
+            $credUpdates['password'] = Hash::make($request->password);
+        }
+        $user->credential()->updateOrCreate(['user_id' => $user->id], $credUpdates);
 
         return back()->with('success', 'Student updated successfully.');
     }

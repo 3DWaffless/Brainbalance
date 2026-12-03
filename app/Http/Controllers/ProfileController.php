@@ -83,7 +83,7 @@ class ProfileController extends Controller
         $data = $request->validate([
             'first_name' => ['required', 'string', 'max:255'],
             'last_name'  => ['nullable', 'string', 'max:255'],
-            'email'      => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'email'      => ['required', 'email', 'max:255', Rule::unique('user_credentials', 'email')->ignore($user->id, 'user_id')],
             'avatar'     => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:5120'],
             'password'   => ['nullable', 'confirmed', Password::min(8)],
         ]);
@@ -144,14 +144,14 @@ class ProfileController extends Controller
 
         $user->first_name = $data['first_name'];
         $user->last_name  = $data['last_name'] ?? '';
-        $user->name       = trim($data['first_name'] . ' ' . ($data['last_name'] ?? ''));
-        $user->email      = $data['email'];
-
-        if ($request->filled('password')) {
-            $user->password = Hash::make($data['password']);
-        }
-
         $user->save();
+
+        $credUpdates = ['email' => $data['email']];
+        if ($request->filled('password')) {
+            $credUpdates['password'] = Hash::make($data['password']);
+        }
+        $user->credential()->updateOrCreate(['user_id' => $user->id], $credUpdates);
+        $user->refresh();
 
         return back()->with('success', 'Your profile has been updated.');
     }

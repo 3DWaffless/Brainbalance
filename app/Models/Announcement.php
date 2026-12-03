@@ -49,7 +49,6 @@ class Announcement extends Model
             }
         });
 
-        // Lock announcement subject to its parent classroom so classwork never crosses subjects
         static::saving(function (Announcement $announcement) {
             if ($announcement->class_id) {
                 $classSubject = Classroom::where('id', $announcement->class_id)->value('subject');
@@ -90,9 +89,6 @@ class Announcement extends Model
         return $this->hasMany(AssignmentSubmission::class, 'announcement_id');
     }
 
-    /**
-     * Normalized list of allowed file extensions (e.g. ['pdf', 'docx', 'png']).
-     */
     public function getAllowedExtensionsListAttribute(): array
     {
         if (empty($this->allowed_extensions)) {
@@ -105,9 +101,6 @@ class Announcement extends Model
         )));
     }
 
-    /**
-     * Count how many submission attempts a student has used on this assignment.
-     */
     public function attemptsUsedBy(int $studentId): int
     {
         return $this->submissions()
@@ -134,12 +127,10 @@ class Announcement extends Model
             return null;
         }
 
-        // YouTube watch / short / shorts URLs
         if (preg_match('/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $url, $m)) {
             return 'https://www.youtube.com/embed/' . $m[1];
         }
 
-        // Vimeo URLs
         if (preg_match('/vimeo\.com\/(?:video\/)?(\d+)/', $url, $m)) {
             return 'https://player.vimeo.com/video/' . $m[1];
         }
@@ -147,9 +138,6 @@ class Announcement extends Model
         return null;
     }
 
-    /**
-     * Human-friendly countdown text & urgency badge state for Assignments.
-     */
     public function getDueStatusAttribute(): array
     {
         if (!$this->due_at) {
