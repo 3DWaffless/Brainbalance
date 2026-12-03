@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Classroom extends Model
@@ -22,7 +23,6 @@ class Classroom extends Model
         'start_time',
         'end_time',
         'class_code',
-        'code',
         'qr_token',
     ];
 
@@ -36,10 +36,15 @@ class Classroom extends Model
     protected static function booted(): void
     {
         static::creating(function (Classroom $classroom) {
-            if (empty($classroom->code)) {
-                $classroom->code = 'BB-' . strtoupper(Str::random(4));
+            if (Schema::hasColumn('classes', 'class_code') && empty($classroom->class_code)) {
+                $classroom->class_code = strtoupper(Str::random(6));
             }
-            if (empty($classroom->qr_token)) {
+
+            if (Schema::hasColumn('classes', 'code') && empty($classroom->code)) {
+                $classroom->code = $classroom->class_code ?: ('BB-' . strtoupper(Str::random(4)));
+            }
+
+            if (Schema::hasColumn('classes', 'qr_token') && empty($classroom->qr_token)) {
                 $classroom->qr_token = Str::random(24);
             }
         });
@@ -47,7 +52,7 @@ class Classroom extends Model
 
     public function getJoinUrlAttribute(): string
     {
-        $token = $this->qr_token ?: $this->code;
+        $token = $this->qr_token ?: $this->class_code;
         return url("/classes/join/{$token}");
     }
 
