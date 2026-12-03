@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 <head>
+    <link rel="icon" type="image/png" href="{{ asset('images/BrainBalanceLogo.png') }}?v=3">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('images/BrainBalanceLogo.png') }}?v=3">
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', config('app.name', 'BrainBalance'))</title>
-    <link rel="icon" type="image/png" href="{{ asset('images/BrainBalanceLogo.png') }}?v=2">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 
@@ -148,6 +149,8 @@
 
     <!-- Mobile Navigation Header -->
     <header class="lg:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b-[3px] border-[#D4F1FC] shadow-xs">
+    <link rel="icon" type="image/png" href="{{ asset('images/BrainBalanceLogo.png') }}?v=3">
+    <link rel="shortcut icon" type="image/png" href="{{ asset('images/BrainBalanceLogo.png') }}?v=3">
         <div class="bb-spectrum-bar"></div>
         <div class="px-4 py-3 flex justify-between items-center">
             <x-brand-logo :href="Auth::check() ? route('dashboard') : url('/')" :size="38" :text-size="20" />
