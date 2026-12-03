@@ -3,45 +3,117 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\Schema;
 
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
     protected $fillable = [
-        'name',
         'first_name',
         'last_name',
-        'email',
-        'password',
         'role',
         'grade_level',
         'avatar_url',
-        'total_xp',
-        'xp',
-        'level',
-        'skill_rating',
     ];
 
-    protected $hidden = [
-        'password',
-        'remember_token',
+    protected $with = [
+        'credential',
+        'progress',
     ];
 
-    protected function casts(): array
+    /*
+    |--------------------------------------------------------------------------
+    | Normalized 1-to-1 Relationships
+    |--------------------------------------------------------------------------
+    */
+
+    public function credential(): HasOne
     {
-        return [
-            'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
-            'total_xp'          => 'integer',
-            'xp'                => 'integer',
-            'level'             => 'integer',
-            'skill_rating'      => 'integer',
-        ];
+        return $this->hasOne(UserCredential::class);
     }
+
+    public function progress(): HasOne
+    {
+        return $this->hasOne(UserProgress::class);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Authenticatable Overrides (Delegates to user_credentials)
+    |--------------------------------------------------------------------------
+    */
+
+    public function getAuthPassword(): ?string
+    {
+        return $this->credential?->password;
+    }
+
+    public function getRememberToken(): ?string
+    {
+        return $this->credential?->remember_token;
+    }
+
+    public function setRememberToken($value): void
+    {
+        if ($this->credential) {
+            $this->credential->forceFill(['remember_token' => $value])->save();
+        }
+    }
+
+    public function getRememberTokenName(): string
+    {
+        return 'remember_token';
+    }
+
+    public function getEmailForPasswordReset(): string
+    {
+        return (string) ($this->credential?->email ?? '');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Compatibility Accessors (Keeps existing Blade views working)
+    |--------------------------------------------------------------------------
+    */
+
+    public function getNameAttribute(): string
+    {
+        return trim("{$this->first_name} {$this->last_name}");
+    }
+
+    public function getEmailAttribute(): ?string
+    {
+        return $this->credential?->email;
+    }
+
+    public function getTotalXpAttribute(): int
+    {
+        return (int) ($this->progress?->total_xp ?? 0);
+    }
+
+    public function getXpAttribute(): int
+    {
+        return $this->total_xp;
+    }
+
+    public function getLevelAttribute(): int
+    {
+        return (int) ($this->progress?->level ?? 1);
+    }
+
+    public function getSkillRatingAttribute(): float
+    {
+        return (float) ($this->progress?->skill_rating ?? 1000.00);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Role Helpers & Domain Relationships
+    |--------------------------------------------------------------------------
+    */
 
     public function isStudent(): bool
     {
@@ -93,17 +165,19 @@ class User extends Authenticatable
         return $this->hasMany(BadgeNotification::class, 'student_id');
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Gamification & XP Methods (Reads/Writes user_progress)
+    |--------------------------------------------------------------------------
+    */
+
     /**
      * Single source of truth for the user's cumulative XP.
      */
     public function getCurrentXpAttribute(): int
     {
-        if (array_key_exists('total_xp', $this->attributes) && $this->attributes['total_xp'] !== null) {
-            return (int) $this->attributes['total_xp'];
-        }
-
-        if (array_key_exists('xp', $this->attributes) && $this->attributes['xp'] !== null) {
-            return (int) $this->attributes['xp'];
+        if ($this->progress) {
+            return (int) $this->progress->total_xp;
         }
 
         return (int) $this->quizAttempts()->sum('total_xp');
@@ -134,66 +208,47 @@ class User extends Authenticatable
     }
 
     /**
-     * Atomically add XP to the user record and return the fresh XP payload.
+     * Atomically add XP to the user_progress record and return the fresh XP payload.
      */
     public function addXp(int $earnedXp): array
     {
-        $columns = Schema::getColumnListing($this->getTable());
-        $hasTotalXp = in_array('total_xp', $columns, true);
-        $hasXp = in_array('xp', $columns, true);
-        $hasLevel = in_array('level', $columns, true);
+        $progress = $this->progress()->firstOrCreate(
+            ['user_id' => $this->id],
+            ['total_xp' => 0, 'level' => 1, 'skill_rating' => 1000.00]
+        );
 
         if ($earnedXp > 0) {
-            if ($hasTotalXp) {
-                $this->increment('total_xp', $earnedXp);
-            } elseif ($hasXp) {
-                $this->increment('xp', $earnedXp);
+            $progress->increment('total_xp', $earnedXp);
+            $progress->refresh();
+
+            $newLevel = (int) floor($progress->total_xp / 1000) + 1;
+            if ((int) $progress->level !== $newLevel) {
+                $progress->forceFill(['level' => $newLevel])->save();
             }
 
-            $this->refresh();
-
-            $newTotal = $this->current_xp;
-            $updates = [];
-
-            if ($hasTotalXp && $hasXp && (int) $this->xp !== $newTotal) {
-                $updates['xp'] = $newTotal;
-            }
-            if ($hasLevel) {
-                $updates['level'] = (int) floor($newTotal / 1000) + 1;
-            }
-
-            if (!empty($updates)) {
-                $this->forceFill($updates)->save();
-                $this->refresh();
-            }
+            $this->setRelation('progress', $progress->fresh());
         }
 
         return $this->xpPayload();
     }
 
     /**
-     * Re-sync the user's stored XP and level columns with the sum of all QuizAttempts.
+     * Re-sync the user's stored XP and level in user_progress with the sum of all QuizAttempts.
      */
     public function syncXpFromAttempts(): array
     {
         $summed = (int) $this->quizAttempts()->sum('total_xp');
-        $columns = Schema::getColumnListing($this->getTable());
-        $updates = [];
+        $newLevel = (int) floor($summed / 1000) + 1;
 
-        if (in_array('total_xp', $columns, true)) {
-            $updates['total_xp'] = $summed;
-        }
-        if (in_array('xp', $columns, true)) {
-            $updates['xp'] = $summed;
-        }
-        if (in_array('level', $columns, true)) {
-            $updates['level'] = (int) floor($summed / 1000) + 1;
-        }
+        $progress = $this->progress()->updateOrCreate(
+            ['user_id' => $this->id],
+            [
+                'total_xp' => $summed,
+                'level'    => $newLevel,
+            ]
+        );
 
-        if (!empty($updates)) {
-            $this->forceFill($updates)->save();
-            $this->refresh();
-        }
+        $this->setRelation('progress', $progress->fresh());
 
         return $this->xpPayload();
     }

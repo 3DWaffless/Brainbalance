@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -23,6 +24,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Register custom authentication provider backed by user_credentials
+        Auth::provider('credential_eloquent', function ($app, array $config) {
+            return new CredentialUserProvider($app['hash'], $config['model']);
+        });
+
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }

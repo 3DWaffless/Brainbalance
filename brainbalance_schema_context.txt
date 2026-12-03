@@ -1,0 +1,2794 @@
+=== 0001_01_01_000000_create_users_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('first_name');
+            $table->string('last_name');
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->enum('role', ['student', 'teacher'])->default('student');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
+        Schema::create('password_reset_tokens', function (Blueprint $table) {
+            $table->string('email')->primary();
+            $table->string('token');
+            $table->timestamp('created_at')->nullable();
+        });
+
+        Schema::create('sessions', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->foreignId('user_id')->nullable()->index();
+            $table->string('ip_address', 45)->nullable();
+            $table->text('user_agent')->nullable();
+            $table->longText('payload');
+            $table->integer('last_activity')->index();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('users');
+        Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('sessions');
+    }
+};
+
+=== 0001_01_01_000001_create_cache_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('cache', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->mediumText('value');
+            $table->bigInteger('expiration')->index();
+        });
+
+        Schema::create('cache_locks', function (Blueprint $table) {
+            $table->string('key')->primary();
+            $table->string('owner');
+            $table->bigInteger('expiration')->index();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('cache');
+        Schema::dropIfExists('cache_locks');
+    }
+};
+
+=== 0001_01_01_000002_create_jobs_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('queue')->index();
+            $table->longText('payload');
+            $table->unsignedSmallInteger('attempts');
+            $table->unsignedInteger('reserved_at')->nullable();
+            $table->unsignedInteger('available_at');
+            $table->unsignedInteger('created_at');
+        });
+
+        Schema::create('job_batches', function (Blueprint $table) {
+            $table->string('id')->primary();
+            $table->string('name');
+            $table->integer('total_jobs');
+            $table->integer('pending_jobs');
+            $table->integer('failed_jobs');
+            $table->longText('failed_job_ids');
+            $table->mediumText('options')->nullable();
+            $table->integer('cancelled_at')->nullable();
+            $table->integer('created_at');
+            $table->integer('finished_at')->nullable();
+        });
+
+        Schema::create('failed_jobs', function (Blueprint $table) {
+            $table->id();
+            $table->string('uuid')->unique();
+            $table->string('connection');
+            $table->string('queue');
+            $table->longText('payload');
+            $table->longText('exception');
+            $table->timestamp('failed_at')->useCurrent();
+
+            $table->index(['connection', 'queue', 'failed_at']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('jobs');
+        Schema::dropIfExists('job_batches');
+        Schema::dropIfExists('failed_jobs');
+    }
+};
+
+=== 2026_06_29_000003_create_classes_table.php ===
+<?php
+// FILE: database/migrations/xxxx_xx_xx_create_classes_table.php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('classes', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('teacher_id')->constrained('users')->onDelete('cascade');
+            $table->string('name');
+            $table->string('description')->nullable();
+            $table->string('code', 8)->unique(); // e.g. "BB-A1X9"
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('classes');
+    }
+};
+=== 2026_06_29_000004_create_class_student_table.php ===
+<?php
+// FILE: database/migrations/xxxx_xx_xx_create_class_student_table.php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('class_student', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('class_id')->constrained('classes')->onDelete('cascade');
+            $table->foreignId('student_id')->constrained('users')->onDelete('cascade');
+            $table->dateTime('joined_at')->nullable();
+            $table->timestamps();
+
+            // A student can only be in the same class once
+            $table->unique(['class_id', 'student_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('class_student');
+    }
+};
+=== 2026_07_01_000000_create_quiz_sessions_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('quiz_sessions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->enum('subject', ['math', 'english']);
+            $table->unsignedTinyInteger('total_questions')->default(5);
+            $table->unsignedTinyInteger('score')->default(0);
+            $table->enum('final_level', ['easy', 'medium', 'hard'])->default('easy');
+            $table->json('question_log')->nullable(); // per-question history: question, answer, correct, level
+            $table->timestamp('started_at')->nullable();
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('quiz_sessions');
+    }
+};
+=== 2026_07_04_000001_create_topics_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('topics', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('parent_topic_id')->nullable()->constrained('topics')->nullOnDelete();
+            $table->string('subject'); // e.g. Math, English
+            $table->string('name');
+            $table->string('deped_reference')->nullable();
+            $table->integer('order_index')->default(0);
+            $table->string('difficulty_level')->nullable(); // e.g. easy, medium, hard
+            $table->text('lesson_content')->nullable();
+            $table->string('lesson_resource_url')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('topics');
+    }
+};
+
+=== 2026_07_04_000002_create_questions_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('questions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('topic_id')->constrained('topics')->cascadeOnDelete();
+            $table->text('question_text');
+            $table->string('question_type')->default('multiple_choice'); // e.g. multiple choice, identification
+            $table->string('difficulty_level')->nullable();
+            $table->text('correct_answer')->nullable();
+            $table->json('options')->nullable(); // answer choices for multiple choice
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('questions');
+    }
+};
+
+=== 2026_07_04_000003_create_quizzes_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('quizzes', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('topic_id')->constrained('topics')->cascadeOnDelete();
+            $table->string('type')->default('standard'); // standard quiz, minigame
+            $table->string('title');
+            $table->json('config')->nullable(); // time limit, number of items, etc.
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('quizzes');
+    }
+};
+
+=== 2026_07_04_000004_create_quiz_questions_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('quiz_questions', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('quiz_id')->constrained('quizzes')->cascadeOnDelete();
+            $table->foreignId('question_id')->constrained('questions')->cascadeOnDelete();
+            $table->timestamps();
+
+            $table->unique(['quiz_id', 'question_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('quiz_questions');
+    }
+};
+
+=== 2026_07_04_000005_create_quiz_attempts_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('quiz_attempts', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('quiz_id')->constrained('quizzes')->cascadeOnDelete();
+            $table->foreignId('weakest_topic_id')->nullable()->constrained('topics')->nullOnDelete();
+            $table->integer('score')->default(0);
+            $table->integer('total_questions')->default(0);
+            $table->integer('time_taken_seconds')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('quiz_attempts');
+    }
+};
+
+=== 2026_07_04_000006_create_question_responses_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('question_responses', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('quiz_attempt_id')->constrained('quiz_attempts')->cascadeOnDelete();
+            $table->foreignId('question_id')->constrained('questions')->cascadeOnDelete();
+            $table->text('student_answer')->nullable();
+            $table->boolean('is_correct')->default(false);
+            $table->integer('time_taken_seconds')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('question_responses');
+    }
+};
+
+=== 2026_07_04_000007_create_minigame_attempts_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('minigame_attempts', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('quiz_id')->constrained('quizzes')->cascadeOnDelete();
+            $table->integer('score')->default(0);
+            $table->dateTime('completed_at')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('minigame_attempts');
+    }
+};
+
+=== 2026_07_04_000008_create_student_progress_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('student_progress', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('topic_id')->constrained('topics')->cascadeOnDelete();
+            $table->decimal('mastery_level', 5, 2)->default(0);
+            $table->string('status')->default('not_started'); // not started, in progress, mastered
+            $table->integer('attempts_count')->default(0);
+            $table->text('last_ai_explanation')->nullable();
+            $table->dateTime('ai_triggered_at')->nullable();
+            $table->dateTime('last_attempted_at')->nullable();
+            $table->timestamps();
+
+            $table->unique(['student_id', 'topic_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('student_progress');
+    }
+};
+
+=== 2026_07_04_000009_create_badges_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('badges', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->text('description')->nullable();
+            $table->string('icon')->nullable();
+            $table->string('criteria_type'); // e.g. score threshold, streak
+            $table->string('criteria_value')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('badges');
+    }
+};
+
+=== 2026_07_04_000010_create_student_badges_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('student_badges', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('badge_id')->constrained('badges')->cascadeOnDelete();
+            $table->dateTime('earned_at')->nullable();
+            $table->timestamps();
+
+            $table->unique(['student_id', 'badge_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('student_badges');
+    }
+};
+
+=== 2026_09_10_164228_add_gamification_fields_to_quiz_tables.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void {
+        Schema::table('quiz_attempts', function (Blueprint $table) {
+            if (!Schema::hasColumn('quiz_attempts', 'current_streak')) {
+                $table->integer('current_streak')->default(0);
+            }
+            if (!Schema::hasColumn('quiz_attempts', 'max_streak')) {
+                $table->integer('max_streak')->default(0);
+            }
+            if (!Schema::hasColumn('quiz_attempts', 'total_xp')) {
+                $table->integer('total_xp')->default(0);
+            }
+        });
+
+        Schema::table('question_responses', function (Blueprint $table) {
+            if (!Schema::hasColumn('question_responses', 'time_taken_seconds')) {
+                $table->integer('time_taken_seconds')->nullable();
+            }
+            if (!Schema::hasColumn('question_responses', 'xp_earned')) {
+                $table->integer('xp_earned')->default(0);
+            }
+            if (!Schema::hasColumn('question_responses', 'multiplier_applied')) {
+                $table->float('multiplier_applied')->default(1.0);
+            }
+        });
+    }
+
+    public function down(): void {
+        Schema::table('quiz_attempts', function (Blueprint $table) {
+            $table->dropColumn(array_filter([
+                Schema::hasColumn('quiz_attempts', 'current_streak') ? 'current_streak' : null,
+                Schema::hasColumn('quiz_attempts', 'max_streak') ? 'max_streak' : null,
+                Schema::hasColumn('quiz_attempts', 'total_xp') ? 'total_xp' : null,
+            ]));
+        });
+
+        Schema::table('question_responses', function (Blueprint $table) {
+            $table->dropColumn(array_filter([
+                Schema::hasColumn('question_responses', 'time_taken_seconds') ? 'time_taken_seconds' : null,
+                Schema::hasColumn('question_responses', 'xp_earned') ? 'xp_earned' : null,
+                Schema::hasColumn('question_responses', 'multiplier_applied') ? 'multiplier_applied' : null,
+            ]));
+        });
+    }
+};
+=== 2026_09_10_172032_add_xp_and_level_to_users_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void {
+        Schema::table('users', function (Blueprint $table) {
+            if (!Schema::hasColumn('users', 'total_xp')) {
+                $table->integer('total_xp')->default(0)->after('email');
+            }
+            if (!Schema::hasColumn('users', 'level')) {
+                $table->integer('level')->default(1)->after('total_xp');
+            }
+        });
+    }
+
+    public function down(): void {
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropColumn(array_filter([
+                Schema::hasColumn('users', 'total_xp') ? 'total_xp' : null,
+                Schema::hasColumn('users', 'level') ? 'level' : null,
+            ]));
+        });
+    }
+};
+=== 2026_09_12_094049_create_modules_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('modules', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('topic_id')->nullable()->constrained()->onDelete('cascade');
+            $table->string('title');
+            $table->text('description')->nullable();
+            $table->string('file_path');
+            $table->string('file_name');
+            $table->bigInteger('file_size'); // Stored in KB
+            $table->string('file_type');
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('modules');
+    }
+};
+=== 2026_10_02_163643_add_deadlines_to_quizzes_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            $table->timestamp('published_at')->nullable();
+            $table->timestamp('deadline_at')->nullable();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            $table->dropColumn(['published_at', 'deadline_at']);
+        });
+    }
+};
+=== 2026_10_18_160306_add_avatar_to_users_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            // Only add the column if it doesn't already exist
+            if (!Schema::hasColumn('users', 'avatar')) {
+                $table->string('avatar')->nullable()->after('email');
+            }
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            if (Schema::hasColumn('users', 'avatar')) {
+                $table->dropColumn('avatar');
+            }
+        });
+    }
+};
+=== 2026_10_20_144407_add_class_id_to_quizzes_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            if (!Schema::hasColumn('quizzes', 'class_id')) {
+                $table->foreignId('class_id')->nullable()->constrained('classes')->onDelete('cascade');
+            }
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            if (Schema::hasColumn('quizzes', 'class_id')) {
+                $table->dropForeign(['class_id']);
+                $table->dropColumn('class_id');
+            }
+        });
+    }
+};
+=== 2026_10_28_154312_add_time_and_points_to_questions_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('questions', function (Blueprint $table) {
+            if (!Schema::hasColumn('questions', 'time_limit_seconds')) {
+                $table->integer('time_limit_seconds')->default(30)->after('options');
+            }
+            if (!Schema::hasColumn('questions', 'points')) {
+                $table->integer('points')->default(100)->after('time_limit_seconds');
+            }
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('questions', function (Blueprint $table) {
+            $table->dropColumn(['time_limit_seconds', 'points']);
+        });
+    }
+};
+=== 2026_11_01_231627_add_class_id_to_modules_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('modules', function (Blueprint $table) {
+            // Added as nullable so any old files you uploaded don't crash the database
+            $table->foreignId('class_id')->nullable()->constrained('classes')->cascadeOnDelete();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('modules', function (Blueprint $table) {
+            $table->dropForeign(['class_id']);
+            $table->dropColumn('class_id');
+        });
+    }
+};
+=== 2026_11_02_022204_add_subject_to_quizzes_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            $table->string('subject')->nullable(); // Added as nullable so old quizzes don't crash
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            $table->dropColumn('subject');
+        });
+    }
+};
+=== 2026_11_02_161546_add_max_attempts_to_quizzes_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            // Default 1 attempt per quiz; nullable allows unlimited if set to null
+            $table->integer('max_attempts')->default(1)->nullable()->after('deadline_at');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('quizzes', function (Blueprint $table) {
+            $table->dropColumn('max_attempts');
+        });
+    }
+};
+=== 2026_11_05_155945_add_google_id_to_users_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            if (!Schema::hasColumn('users', 'google_id')) {
+                $table->string('google_id')->nullable()->unique()->after('email');
+            }
+            if (!Schema::hasColumn('users', 'skill_rating')) {
+                $table->integer('skill_rating')->default(1200)->after('level');
+            }
+            $table->string('password')->nullable()->change();
+            $table->string('role')->default('student')->change();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropColumn(['google_id', 'skill_rating']);
+        });
+    }
+};
+=== 2026_11_06_142637_make_topic_id_nullable_in_quizzes_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('questions', function (Blueprint $table) {
+            $table->foreignId('topic_id')->nullable()->change();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('questions', function (Blueprint $table) {
+            $table->foreignId('topic_id')->nullable(false)->change();
+        });
+    }
+};
+=== 2026_11_06_195917_create_classroom_student_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('classroom_student', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('classroom_id')->constrained('classes')->onDelete('cascade');
+            $table->foreignId('student_id')->constrained('users')->onDelete('cascade');
+            $table->timestamps();
+
+            // Prevent duplicate student enrollments in the same class
+            $table->unique(['classroom_id', 'student_id']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('classroom_student');
+    }
+};
+=== 2026_11_06_231310_create_announcements_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('announcements', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('class_id')->constrained('classes')->onDelete('cascade');
+            $table->foreignId('teacher_id')->constrained('users')->onDelete('cascade');
+            $table->text('content');
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('announcements');
+    }
+};
+=== 2026_11_13_195721_drop_classroom_student_table.php ===
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::dropIfExists('classroom_student');
+    }
+
+    public function down(): void
+    {
+        // Intentionally empty: the table was an unused duplicate of class_student.
+    }
+};
+?>
+
+=== 2026_11_18_160125_create_badge_notifications_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('badge_notifications', function (Blueprint $table) {
+            $table->id();
+            $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('badge_id')->constrained('badges')->cascadeOnDelete();
+            $table->foreignId('quiz_id')->nullable()->constrained('quizzes')->nullOnDelete();
+            $table->string('type')->default('earned'); // 'earned' or 'revoked'
+            $table->string('message');
+            $table->boolean('is_read')->default(false);
+            $table->timestamps();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('badge_notifications');
+    }
+};
+
+=== 2026_11_21_182850_upgrade_questions_for_rich_types_and_bank.php ===
+<?php
+// FILE: database/migrations/2026_11_22_000001_upgrade_questions_for_rich_types_and_bank.php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (Schema::hasTable('questions')) {
+            Schema::table('questions', function (Blueprint $table) {
+                if (!Schema::hasColumn('questions', 'type')) {
+                    $table->string('type')->default('multiple_choice')->after('quiz_id');
+                }
+                if (!Schema::hasColumn('questions', 'options')) {
+                    $table->json('options')->nullable();
+                }
+                if (!Schema::hasColumn('questions', 'correct_answers')) {
+                    $table->json('correct_answers')->nullable();
+                }
+                if (!Schema::hasColumn('questions', 'matching_pairs')) {
+                    $table->json('matching_pairs')->nullable();
+                }
+                if (!Schema::hasColumn('questions', 'points')) {
+                    $table->unsignedInteger('points')->default(1);
+                }
+                if (!Schema::hasColumn('questions', 'explanation')) {
+                    $table->text('explanation')->nullable();
+                }
+                if (!Schema::hasColumn('questions', 'position')) {
+                    $table->unsignedInteger('position')->default(0);
+                }
+            });
+        }
+
+        if (Schema::hasTable('quizzes') && !Schema::hasColumn('quizzes', 'is_published')) {
+            Schema::table('quizzes', function (Blueprint $table) {
+                $table->boolean('is_published')->default(true);
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        // Non-destructive rollback for SQLite safety
+    }
+};
+=== 2026_11_22_160231_upgrade_announcements_and_create_assignment_submissions.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('announcements', function (Blueprint $table) {
+            if (!Schema::hasColumn('announcements', 'type')) {
+                $table->string('type', 30)->default('text')->after('teacher_id');
+            }
+            if (!Schema::hasColumn('announcements', 'title')) {
+                $table->string('title')->nullable()->after('type');
+            }
+            if (!Schema::hasColumn('announcements', 'file_path')) {
+                $table->string('file_path')->nullable()->after('content');
+            }
+            if (!Schema::hasColumn('announcements', 'file_name')) {
+                $table->string('file_name')->nullable()->after('file_path');
+            }
+            if (!Schema::hasColumn('announcements', 'file_type')) {
+                $table->string('file_type', 30)->nullable()->after('file_name');
+            }
+            if (!Schema::hasColumn('announcements', 'file_size')) {
+                $table->unsignedBigInteger('file_size')->nullable()->after('file_type');
+            }
+            if (!Schema::hasColumn('announcements', 'video_url')) {
+                $table->string('video_url')->nullable()->after('file_size');
+            }
+            if (!Schema::hasColumn('announcements', 'quiz_id')) {
+                $table->unsignedBigInteger('quiz_id')->nullable()->after('video_url');
+            }
+            if (!Schema::hasColumn('announcements', 'module_id')) {
+                $table->unsignedBigInteger('module_id')->nullable()->after('quiz_id');
+            }
+            if (!Schema::hasColumn('announcements', 'due_at')) {
+                $table->timestamp('due_at')->nullable()->after('module_id');
+            }
+            if (!Schema::hasColumn('announcements', 'points')) {
+                $table->integer('points')->default(100)->after('due_at');
+            }
+        });
+
+        if (!Schema::hasTable('assignment_submissions')) {
+            Schema::create('assignment_submissions', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('announcement_id')->constrained('announcements')->cascadeOnDelete();
+                $table->foreignId('student_id')->constrained('users')->cascadeOnDelete();
+                $table->text('answer_text')->nullable();
+                $table->string('file_path')->nullable();
+                $table->string('file_name')->nullable();
+                $table->integer('score')->nullable();
+                $table->text('teacher_feedback')->nullable();
+                $table->timestamp('submitted_at')->nullable();
+                $table->timestamps();
+
+                $table->unique(['announcement_id', 'student_id']);
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('assignment_submissions');
+
+        Schema::table('announcements', function (Blueprint $table) {
+            $cols = ['type', 'title', 'file_path', 'file_name', 'file_type', 'file_size', 'video_url', 'quiz_id', 'module_id', 'due_at', 'points'];
+            foreach ($cols as $col) {
+                if (Schema::hasColumn('announcements', $col)) {
+                    $table->dropColumn($col);
+                }
+            }
+        });
+    }
+};
+=== 2026_11_24_031035_create_site_settings_and_student_logs_tables.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('student_activity_logs')) {
+            Schema::create('student_activity_logs', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+                $table->string('action');
+                $table->string('category')->default('general');
+                $table->text('description');
+                $table->json('metadata')->nullable();
+                $table->string('ip_address', 45)->nullable();
+                $table->text('user_agent')->nullable();
+                $table->timestamps();
+
+                $table->index(['user_id', 'created_at']);
+                $table->index(['category', 'created_at']);
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('student_activity_logs');
+    }
+};
+=== 2026_11_24_032623_create_student_activity_logs_table.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (!Schema::hasTable('student_activity_logs')) {
+            Schema::create('student_activity_logs', function (Blueprint $table) {$table->id();
+                $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();$table->string('action');
+                $table->string('category')->default('general');$table->text('description');
+                $table->json('metadata')->nullable();$table->string('ip_address', 45)->nullable();
+                $table->text('user_agent')->nullable();$table->timestamps();
+
+                $table->index(['user_id', 'created_at']);$table->index(['category', 'created_at']);
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('student_activity_logs');
+    }
+};
+=== 2026_11_24_083457_add_module_sections_and_class_log_columns.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public $withinTransaction = false;
+    
+    public function up(): void
+    {
+        if (!Schema::hasTable('module_sections')) {
+            Schema::create('module_sections', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('class_id')->constrained('classes')->cascadeOnDelete();
+                $table->foreignId('teacher_id')->nullable()->constrained('users')->nullOnDelete();
+                $table->string('title');
+                $table->text('notes')->nullable();
+                $table->unsignedInteger('position')->default(0);
+                $table->timestamps();
+
+                $table->index(['class_id', 'position']);
+            });
+        }
+
+        if (Schema::hasTable('modules')) {
+            Schema::table('modules', function (Blueprint $table) {
+                if (!Schema::hasColumn('modules', 'class_id')) {
+                    $table->foreignId('class_id')->nullable()->after('id')->constrained('classes')->cascadeOnDelete();
+                }
+                if (!Schema::hasColumn('modules', 'module_section_id')) {
+                    $table->foreignId('module_section_id')->nullable()->after('class_id')->constrained('module_sections')->nullOnDelete();
+                }
+                if (!Schema::hasColumn('modules', 'description')) {
+                    $table->text('description')->nullable()->after('title');
+                }
+            });
+        }
+
+        if (Schema::hasTable('announcements')) {
+            Schema::table('announcements', function (Blueprint $table) {
+                if (!Schema::hasColumn('announcements', 'module_section_id')) {
+                    $table->foreignId('module_section_id')->nullable()->after('class_id')->constrained('module_sections')->nullOnDelete();
+                }
+            });
+        }
+
+        if (Schema::hasTable('student_activity_logs')) {
+            Schema::table('student_activity_logs', function (Blueprint $table) {
+                if (!Schema::hasColumn('student_activity_logs', 'class_id')) {
+                    $table->foreignId('class_id')->nullable()->after('user_id')->constrained('classes')->cascadeOnDelete();
+                    $table->index(['class_id', 'created_at']);
+                }
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        if (Schema::hasTable('student_activity_logs') && Schema::hasColumn('student_activity_logs', 'class_id')) {
+            Schema::table('student_activity_logs', function (Blueprint $table) {
+                $table->dropConstrainedForeignId('class_id');
+            });
+        }
+
+        if (Schema::hasTable('announcements') && Schema::hasColumn('announcements', 'module_section_id')) {
+            Schema::table('announcements', function (Blueprint $table) {
+                $table->dropConstrainedForeignId('module_section_id');
+            });
+        }
+
+        if (Schema::hasTable('modules')) {
+            Schema::table('modules', function (Blueprint $table) {
+                if (Schema::hasColumn('modules', 'module_section_id')) {
+                    $table->dropConstrainedForeignId('module_section_id');
+                }
+            });
+        }
+
+        Schema::dropIfExists('module_sections');
+    }
+};
+=== 2026_11_29_004613_ensure_quiz_attempts_and_responses_columns.php ===
+<?php
+// FILE: database/migrations/2026_11_29_000002_ensure_quiz_attempts_and_responses_columns.php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        if (Schema::hasTable('quiz_attempts')) {
+            Schema::table('quiz_attempts', function (Blueprint $table) {
+                if (!Schema::hasColumn('quiz_attempts', 'score')) {
+                    $table->integer('score')->default(0);
+                }
+                if (!Schema::hasColumn('quiz_attempts', 'total_questions')) {
+                    $table->integer('total_questions')->default(0);
+                }
+                if (!Schema::hasColumn('quiz_attempts', 'time_taken_seconds')) {
+                    $table->integer('time_taken_seconds')->default(0);
+                }
+                if (!Schema::hasColumn('quiz_attempts', 'current_streak')) {
+                    $table->integer('current_streak')->default(0);
+                }
+                if (!Schema::hasColumn('quiz_attempts', 'max_streak')) {
+                    $table->integer('max_streak')->default(0);
+                }
+                if (!Schema::hasColumn('quiz_attempts', 'total_xp')) {
+                    $table->integer('total_xp')->default(0);
+                }
+            });
+        }
+
+        if (Schema::hasTable('question_responses')) {
+            Schema::table('question_responses', function (Blueprint $table) {
+                if (!Schema::hasColumn('question_responses', 'selected_index')) {
+                    $table->integer('selected_index')->nullable();
+                }
+                if (!Schema::hasColumn('question_responses', 'typed_answer')) {
+                    $table->text('typed_answer')->nullable();
+                }
+                if (!Schema::hasColumn('question_responses', 'is_correct')) {
+                    $table->boolean('is_correct')->default(false);
+                }
+                if (!Schema::hasColumn('question_responses', 'time_taken_seconds')) {
+                    $table->integer('time_taken_seconds')->nullable();
+                }
+                if (!Schema::hasColumn('question_responses', 'xp_earned')) {
+                    $table->integer('xp_earned')->default(0);
+                }
+                if (!Schema::hasColumn('question_responses', 'multiplier_applied')) {
+                    $table->decimal('multiplier_applied', 5, 2)->default(1.00);
+                }
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        // Non-destructive column safeguard
+    }
+};
+=== 2026_11_29_014238_update_student_badges_unique_index.php ===
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run DDL statements outside a single PostgreSQL transaction block
+     * so index/constraint checks cannot trigger SQLSTATE[25P02].
+     */
+    public $withinTransaction = false;
+
+    public function up(): void
+    {
+        if (!Schema::hasTable('student_badges') || !Schema::hasColumn('student_badges', 'quiz_id')) {
+            return;
+        }
+
+        $driver = DB::getDriverName();
+        $indexes = Schema::getIndexes('student_badges');
+        $hasCompositeUnique = false;
+
+        foreach ($indexes as $index) {
+            if (empty($index['unique']) || !empty($index['primary'])) {
+                continue;
+            }
+
+            $cols = $index['columns'] ?? [];
+            sort($cols);
+
+            if ($cols === ['badge_id', 'quiz_id', 'student_id']) {
+                $hasCompositeUnique = true;
+                continue;
+            }
+
+            // Drop any legacy 2-column unique constraint/index on (student_id, badge_id)
+            if ($cols === ['badge_id', 'student_id']) {
+                $indexName = $index['name'];
+
+                if ($driver === 'pgsql') {
+                    $escaped = str_replace('"', '""', $indexName);
+                    $isConstraint = DB::table('pg_constraint as c')
+                        ->join('pg_class as t', 'c.conrelid', '=', 't.oid')
+                        ->join('pg_namespace as n', 't.relnamespace', '=', 'n.oid')
+                        ->where('t.relname', 'student_badges')
+                        ->where('c.conname', $indexName)
+                        ->whereRaw('n.nspname = current_schema()')
+                        ->exists();
+
+                    if ($isConstraint) {
+                        DB::statement("ALTER TABLE \"student_badges\" DROP CONSTRAINT IF EXISTS \"{$escaped}\"");
+                    } else {
+                        DB::statement("DROP INDEX IF EXISTS \"{$escaped}\"");
+                    }
+                } else {
+                    Schema::table('student_badges', function (Blueprint $table) use ($indexName) {
+                        $table->dropUnique($indexName);
+                    });
+                }
+            }
+        }
+
+        if (!$hasCompositeUnique) {
+            Schema::table('student_badges', function (Blueprint $table) {
+                $table->unique(
+                    ['student_id', 'badge_id', 'quiz_id'],
+                    'student_badges_student_badge_quiz_unique'
+                );
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        if (!Schema::hasTable('student_badges')) {
+            return;
+        }
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE "student_badges" DROP CONSTRAINT IF EXISTS "student_badges_student_badge_quiz_unique"');
+            DB::statement('DROP INDEX IF EXISTS "student_badges_student_badge_quiz_unique"');
+            return;
+        }
+
+        foreach (Schema::getIndexes('student_badges') as $index) {
+            if (($index['name'] ?? '') === 'student_badges_student_badge_quiz_unique') {
+                Schema::table('student_badges', function (Blueprint $table) {
+                    $table->dropUnique('student_badges_student_badge_quiz_unique');
+                });
+                break;
+            }
+        }
+    }
+};
+=== Announcement.php ===
+<?php
+
+namespace App\Models;
+
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
+
+class Announcement extends Model
+{
+    protected $fillable = [
+        'class_id',
+        'teacher_id',
+        'type',
+        'title',
+        'content',
+        'file_path',
+        'file_name',
+        'file_type',
+        'file_size',
+        'video_url',
+        'quiz_id',
+        'module_id',
+        'due_at',
+        'points',
+        'module_section_id',
+    ];
+
+    protected $casts = [
+        'due_at' => 'datetime',
+        'points' => 'integer',
+    ];
+
+    public function classroom()
+    {
+        return $this->belongsTo(Classroom::class, 'class_id');
+    }
+
+    public function teacher()
+    {
+        return $this->belongsTo(User::class, 'teacher_id');
+    }
+
+    public function quiz()
+    {
+        return $this->belongsTo(Quiz::class, 'quiz_id');
+    }
+
+    public function module()
+    {
+        return $this->belongsTo(Module::class, 'module_id');
+    }
+
+    public function submissions()
+    {
+        return $this->hasMany(AssignmentSubmission::class, 'announcement_id');
+    }
+
+    public function getFormattedSizeAttribute(): string
+    {
+        $bytes = (int) ($this->file_size ?? 0);
+        if ($bytes <= 0) {
+            return '';
+        }
+        if ($bytes >= 1048576) {
+            return round($bytes / 1048576, 1) . ' MB';
+        }
+        return max(1, round($bytes / 1024)) . ' KB';
+    }
+
+    public function getEmbedVideoUrlAttribute(): ?string
+    {
+        $url = trim((string) $this->video_url);
+        if ($url === '') {
+            return null;
+        }
+
+        // YouTube watch / short / shorts URLs
+        if (preg_match('/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/', $url, $m)) {
+            return 'https://www.youtube.com/embed/' . $m[1];
+        }
+
+        // Vimeo URLs
+        if (preg_match('/vimeo\.com\/(?:video\/)?(\d+)/', $url, $m)) {
+            return 'https://player.vimeo.com/video/' . $m[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * Human-friendly countdown text & urgency badge state for Assignments.
+     */
+    public function getDueStatusAttribute(): array
+    {
+        if (!$this->due_at) {
+            return [
+                'label' => 'No due date',
+                'state' => 'none',
+            ];
+        }
+
+        $now = Carbon::now();
+        $due = $this->due_at;
+
+        if ($due->isPast()) {
+            $diff = $due->diffForHumans($now, ['parts' => 2, 'short' => false, 'syntax' => Carbon::DIFF_ABSOLUTE]);
+            return [
+                'label' => 'Overdue by ' . $diff,
+                'state' => 'overdue',
+            ];
+        }
+
+        $diff = $now->diffForHumans($due, ['parts' => 2, 'short' => false, 'syntax' => Carbon::DIFF_ABSOLUTE]);
+        $hoursLeft = $now->diffInHours($due, false);
+
+        return [
+            'label' => 'Due in ' . $diff,
+            'state' => $hoursLeft <= 24 ? 'urgent' : 'upcoming',
+        ];
+    }
+
+    // Inside class Announcement extends Model:
+    protected static function booted(): void
+    {
+        static::creating(function (Announcement $announcement) {
+            if (empty($announcement->module_section_id) && request()->filled('module_section_id')) {$sectionId = (int) request()->input('module_section_id');
+                $belongsToClass = \App\Models\ModuleSection::where('id',$sectionId)
+                    ->where('class_id', $announcement->class_id)
+                    ->exists();
+
+                if ($belongsToClass) {
+                    $announcement->module_section_id =$sectionId;
+                }
+            }
+        });
+    }
+
+    public function moduleSection()
+    {
+        return $this->belongsTo(\App\Models\ModuleSection::class, 'module_section_id');
+    }
+}
+=== AssignmentSubmission.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class AssignmentSubmission extends Model
+{
+    protected $fillable = [
+        'announcement_id',
+        'student_id',
+        'answer_text',
+        'file_path',
+        'file_name',
+        'score',
+        'teacher_feedback',
+        'submitted_at',
+    ];
+
+    protected $casts = [
+        'submitted_at' => 'datetime',
+        'score'        => 'integer',
+    ];
+
+    public function assignment()
+    {
+        return $this->belongsTo(Announcement::class, 'announcement_id');
+    }
+
+    public function student()
+    {
+        return $this->belongsTo(User::class, 'student_id');
+    }
+}
+=== Badge.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Badge extends Model
+{
+    protected $table = 'badges';
+
+    protected $fillable = [
+        'name',
+        'description',
+        'icon',
+        'criteria_type',
+        'criteria_value',
+    ];
+
+    public function getImageUrlAttribute(): string
+    {
+        $baseName = pathinfo($this->icon ?? '1stplace', PATHINFO_FILENAME);
+
+        foreach (['png', 'webp', 'jpg', 'jpeg', 'svg', 'PNG', 'JPG'] as $ext) {
+            if (file_exists(public_path("images/{$baseName}.{$ext}"))) {
+                return asset("images/{$baseName}.{$ext}");
+            }
+        }
+
+        return asset("images/{$baseName}.png");
+    }
+}
+=== BadgeNotification.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class BadgeNotification extends Model
+{
+    protected $fillable = [
+        'student_id',
+        'badge_id',
+        'quiz_id',
+        'type',
+        'message',
+        'is_read',
+    ];
+
+    protected $casts = [
+        'is_read' => 'boolean',
+    ];
+
+    public function badge()
+    {
+        return $this->belongsTo(Badge::class, 'badge_id');
+    }
+
+    public function quiz()
+    {
+        return $this->belongsTo(Quiz::class, 'quiz_id');
+    }
+}
+=== Classroom.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Classroom extends Model
+{
+    use HasFactory;
+
+    protected $table = 'classes';
+
+    protected $fillable = [
+        'teacher_id',
+        'name',
+        'subject',
+        'section',
+        'class_code',
+        'code',
+    ];
+
+    /**
+     * Get the announcements posted in this classroom.
+     */
+    public function announcements()
+    {
+        return $this->hasMany(Announcement::class, 'class_id')->latest();
+    }
+
+    /**
+     * Get the teacher that owns the classroom.
+     */
+    public function teacher()
+    {
+        return $this->belongsTo(User::class, 'teacher_id');
+    }
+
+    /**
+     * The students enrolled in the classroom.
+     */
+    public function students()
+    {
+        return $this->belongsToMany(User::class, 'class_student', 'class_id', 'student_id')
+                    ->withPivot('joined_at')
+                    ->withTimestamps();
+    }
+
+    /**
+     * The quizzes assigned to this classroom.
+     */
+    public function quizzes()
+    {
+        return $this->hasMany(Quiz::class, 'class_id');
+    }
+
+    /**
+     * The learning modules uploaded to this classroom.
+     */
+    public function modules()
+    {
+        return $this->hasMany(Module::class, 'class_id');
+    }
+}
+=== MinigameAttempt.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class MinigameAttempt extends Model
+{
+    protected $fillable = [
+        'student_id',
+        'quiz_id',
+        'score',
+        'completed_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'completed_at' => 'datetime',
+        ];
+    }
+
+    public function student()
+    {
+        return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function quiz()
+    {
+        return $this->belongsTo(Quiz::class);
+    }
+}
+
+=== Module.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Module extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'class_id',
+        'module_section_id',
+        'title',
+        'description',
+        'file_name',
+        'file_path',
+        'file_type',
+        'file_size',
+        'module_section_id',
+    ];
+
+    /**
+     * Dynamically convert raw bytes to KB or MB for UI rendering.
+     */
+    public function getFormattedSizeAttribute(): string
+    {
+        $bytes = (int) $this->file_size;
+
+        if ($bytes <= 0) {
+            return 'N/A';
+        }
+
+        if ($bytes >= 1048576) {
+            return number_format($bytes / 1048576, 1) . ' MB';
+        }
+
+        return number_format($bytes / 1024, 0) . ' KB';
+    }
+
+    public function classroom(): BelongsTo
+    {
+        return $this->belongsTo(Classroom::class, 'class_id');
+    }
+
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(ModuleSection::class, 'module_section_id');
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Module $module) {
+            if (empty($module->module_section_id) && request()->filled('module_section_id')) {
+                $sectionId = (int) request()->input('module_section_id');
+                $belongsToClass = \App\Models\ModuleSection::where('id', $sectionId)
+                    ->where('class_id', $module->class_id)
+                    ->exists();
+
+                if ($belongsToClass) {
+                    $module->module_section_id = $sectionId;
+                }
+            }
+        });
+    }
+
+    public function moduleSection()
+    {
+        return $this->belongsTo(\App\Models\ModuleSection::class, 'module_section_id');
+    }
+}
+=== ModuleSection.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Schema;
+
+class ModuleSection extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'class_id',
+        'teacher_id',
+        'title',
+        'notes',
+        'position',
+    ];
+
+    protected static function booted(): void
+    {
+        // Automatically attach module_section_id to Announcements & Modules created from the class composer
+        if (class_exists(Announcement::class)) {
+            Announcement::creating(function ($announcement) {
+                if (Schema::hasColumn('announcements', 'module_section_id') && empty($announcement->module_section_id) && request()->filled('module_section_id')) {
+                    $sectionId = (int) request()->input('module_section_id');
+                    $belongsToClass = static::where('id', $sectionId)
+                        ->where('class_id', $announcement->class_id)
+                        ->exists();
+
+                    if ($belongsToClass) {
+                        $announcement->module_section_id = $sectionId;
+                    }
+                }
+            });
+
+            Announcement::created(function ($announcement) {
+                if (!empty($announcement->module_id) && !empty($announcement->module_section_id) && Schema::hasColumn('modules', 'module_section_id')) {
+                    Module::where('id', $announcement->module_id)->update([
+                        'module_section_id' => $announcement->module_section_id,
+                    ]);
+                }
+            });
+        }
+
+        Module::creating(function (Module $module) {
+            if (Schema::hasColumn('modules', 'module_section_id') && empty($module->module_section_id) && request()->filled('module_section_id')) {
+                $sectionId = (int) request()->input('module_section_id');
+                $belongsToClass = static::where('id', $sectionId)
+                    ->where('class_id', $module->class_id)
+                    ->exists();
+
+                if ($belongsToClass) {
+                    $module->module_section_id = $sectionId;
+                }
+            }
+        });
+    }
+
+    public function classroom(): BelongsTo
+    {
+        return $this->belongsTo(Classroom::class, 'class_id');
+    }
+
+    public function teacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'teacher_id');
+    }
+
+    public function announcements(): HasMany
+    {
+        return $this->hasMany(Announcement::class, 'module_section_id')->latest();
+    }
+
+    public function modules(): HasMany
+    {
+        return $this->hasMany(Module::class, 'module_section_id')->latest();
+    }
+}
+=== Question.php ===
+<?php
+// FILE: app/Models/Question.php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Question extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'quiz_id',
+        'topic_id',
+        'type',
+        'question_type',
+        'question_text',
+        'question',
+        'option_a',
+        'option_b',
+        'option_c',
+        'option_d',
+        'correct_answer',
+        'options',
+        'correct_answers',
+        'matching_pairs',
+        'difficulty_level',
+        'time_limit_seconds',
+        'points',
+        'explanation',
+        'position',
+    ];
+
+    protected $casts = [
+        'options' => 'array',
+        'correct_answers' => 'array',
+        'matching_pairs' => 'array',
+        'points' => 'integer',
+        'time_limit_seconds' => 'integer',
+        'position' => 'integer',
+    ];
+
+    public const TYPES = [
+        'multiple_choice' => 'Multiple Choice',
+        'multiple_select' => 'Multiple Select',
+        'true_false'      => 'True / False',
+        'matching'        => 'Matching',
+        'fill_blank'      => 'Fill-in-the-Blank',
+        'short_answer'    => 'Short Answer',
+        'essay'           => 'Essay',
+    ];
+
+    public function quiz()
+    {
+        return $this->belongsTo(Quiz::class);
+    }
+
+    public function getPromptTextAttribute(): string
+    {
+        return (string) ($this->question_text ?? $this->question ?? '');
+    }
+
+    public function getResolvedTypeAttribute(): string
+    {
+        return $this->question_type ?: ($this->type ?: 'multiple_choice');
+    }
+
+    public function getResolvedOptionsAttribute(): array
+    {
+        if (is_array($this->options) && count($this->options) > 0) {
+            return array_values($this->options);
+        }
+
+        if ($this->resolved_type === 'true_false') {
+            return ['True', 'False'];
+        }
+
+        return array_values(array_filter([
+            $this->option_a,
+            $this->option_b,
+            $this->option_c,
+            $this->option_d,
+        ], fn ($v) => $v !== null && $v !== ''));
+    }
+
+    public function getResolvedCorrectAnswersAttribute(): array
+    {
+        if (is_array($this->correct_answers) && count($this->correct_answers) > 0) {
+            return array_values($this->correct_answers);
+        }
+
+        if ($this->correct_answer !== null && $this->correct_answer !== '') {
+            $map = ['A' => 0, 'B' => 1, 'C' => 2, 'D' => 3];
+            $upper = strtoupper(trim((string) $this->correct_answer));
+            if (isset($map[$upper])) {
+                return [$map[$upper]];
+            }
+            return [trim((string) $this->correct_answer)];
+        }
+
+        return [];
+    }
+
+    /**
+     * Grade a student's response across all 7 question types.
+     *
+     * @param  mixed  $response
+     * @return array{is_correct: bool|null, earned_points: float|int, max_points: int, needs_review: bool}
+     */
+    public function gradeResponse($response): array
+    {
+        $maxPoints = max(1, (int) ($this->points ?: 1));
+        $type = $this->resolved_type;
+        $correct = $this->resolved_correct_answers;
+
+        switch ($type) {
+            case 'multiple_choice':
+            case 'true_false': {
+                $expected = $correct[0] ?? null;
+                if ($response === null || $response === '' || $expected === null) {
+                    return ['is_correct' => false, 'earned_points' => 0, 'max_points' => $maxPoints, 'needs_review' => false];
+                }
+                $isCorrect = (string) $response === (string) $expected
+                    || mb_strtolower(trim((string) $response)) === mb_strtolower(trim((string) $expected));
+
+                return [
+                    'is_correct'    => $isCorrect,
+                    'earned_points' => $isCorrect ? $maxPoints : 0,
+                    'max_points'    => $maxPoints,
+                    'needs_review'  => false,
+                ];
+            }
+
+            case 'multiple_select': {
+                $selected = is_array($response) ? array_map('strval', $response) : [];
+                $expected = array_map('strval', $correct);
+                sort($selected);
+                sort($expected);
+                $selected = array_values(array_unique($selected));
+                $expected = array_values(array_unique($expected));
+
+                $isCorrect = count($expected) > 0 && $selected === $expected;
+                return [
+                    'is_correct'    => $isCorrect,
+                    'earned_points' => $isCorrect ? $maxPoints : 0,
+                    'max_points'    => $maxPoints,
+                    'needs_review'  => false,
+                ];
+            }
+
+            case 'matching': {
+                $pairs = is_array($this->matching_pairs) ? $this->matching_pairs : [];
+                $totalPairs = count($pairs);
+                if ($totalPairs === 0 || !is_array($response)) {
+                    return ['is_correct' => false, 'earned_points' => 0, 'max_points' => $maxPoints, 'needs_review' => false];
+                }
+
+                $matchedCount = 0;
+                foreach ($pairs as $idx => $pair) {
+                    $expectedRight = mb_strtolower(trim((string) ($pair['right'] ?? '')));
+                    $givenRight    = mb_strtolower(trim((string) ($response[$idx] ?? '')));
+                    if ($expectedRight !== '' && $expectedRight === $givenRight) {
+                        $matchedCount++;
+                    }
+                }
+
+                $isCorrect = ($matchedCount === $totalPairs);
+                $earned = round(($matchedCount / $totalPairs) * $maxPoints, 2);
+
+                return [
+                    'is_correct'    => $isCorrect,
+                    'earned_points' => $earned,
+                    'max_points'    => $maxPoints,
+                    'needs_review'  => false,
+                ];
+            }
+
+            case 'fill_blank': {
+                $givenBlanks = is_array($response) ? array_values($response) : [$response];
+                if (count($correct) === 0) {
+                    return ['is_correct' => false, 'earned_points' => 0, 'max_points' => $maxPoints, 'needs_review' => false];
+                }
+
+                $correctCount = 0;
+                foreach ($correct as $idx => $acceptedRaw) {
+                    $studentVal = mb_strtolower(trim((string) ($givenBlanks[$idx] ?? '')));
+                    $acceptedVariants = array_map(
+                        fn ($v) => mb_strtolower(trim($v)),
+                        explode('|', (string) $acceptedRaw)
+                    );
+                    if ($studentVal !== '' && in_array($studentVal, $acceptedVariants, true)) {
+                        $correctCount++;
+                    }
+                }
+
+                $isCorrect = ($correctCount === count($correct));
+                $earned = round(($correctCount / count($correct)) * $maxPoints, 2);
+
+                return [
+                    'is_correct'    => $isCorrect,
+                    'earned_points' => $earned,
+                    'max_points'    => $maxPoints,
+                    'needs_review'  => false,
+                ];
+            }
+
+            case 'short_answer': {
+                $studentText = mb_strtolower(trim((string) $response));
+                if (count($correct) === 0) {
+                    $hasContent = $studentText !== '';
+                    return [
+                        'is_correct'    => null,
+                        'earned_points' => $hasContent ? $maxPoints : 0,
+                        'max_points'    => $maxPoints,
+                        'needs_review'  => true,
+                    ];
+                }
+
+                $acceptedList = array_map(fn ($v) => mb_strtolower(trim((string) $v)), $correct);
+                $isCorrect = $studentText !== '' && in_array($studentText, $acceptedList, true);
+
+                return [
+                    'is_correct'    => $isCorrect,
+                    'earned_points' => $isCorrect ? $maxPoints : 0,
+                    'max_points'    => $maxPoints,
+                    'needs_review'  => false,
+                ];
+            }
+
+            case 'essay': {
+                $hasContent = trim((string) $response) !== '';
+                return [
+                    'is_correct'    => null,
+                    'earned_points' => $hasContent ? $maxPoints : 0,
+                    'max_points'    => $maxPoints,
+                    'needs_review'  => true,
+                ];
+            }
+        }
+
+        return ['is_correct' => false, 'earned_points' => 0, 'max_points' => $maxPoints, 'needs_review' => false];
+    }
+}
+=== QuestionResponse.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class QuestionResponse extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'quiz_attempt_id',
+        'question_id',
+        'student_answer',
+        'is_correct',
+        'time_taken_seconds',
+        'xp_earned',
+        'multiplier_applied',
+    ];
+
+    public function quizAttempt()
+    {
+        return $this->belongsTo(QuizAttempt::class);
+    }
+
+    public function question()
+    {
+        return $this->belongsTo(Question::class);
+    }
+}
+=== Quiz.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Quiz extends Model
+{
+    protected $fillable = [
+        'title',
+        'description',
+        'subject',
+        'class_id',
+        'topic_id',
+        'type',
+        'config',
+        'published_at',
+        'deadline_at',
+        'max_attempts',
+        'is_published',
+        'status',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'config'       => 'array',
+            'published_at' => 'datetime',
+            'deadline_at'  => 'datetime',
+            'is_published' => 'boolean',
+        ];
+    }
+
+    public function isPublished(): bool
+    {
+        if (array_key_exists('is_published', $this->attributes) && $this->attributes['is_published'] !== null) {
+            return (bool) $this->attributes['is_published'];
+        }
+
+        if (array_key_exists('status', $this->attributes) && $this->attributes['status'] !== null) {
+            return $this->attributes['status'] === 'published';
+        }
+
+        if (is_array($this->config) && array_key_exists('is_draft', $this->config)) {
+            return !$this->config['is_draft'] && $this->published_at !== null;
+        }
+
+        return $this->published_at !== null;
+    }
+
+    public function isDraft(): bool
+    {
+        return !$this->isPublished();
+    }
+
+    public function classroom()
+    {
+        return $this->belongsTo(Classroom::class, 'class_id');
+    }
+
+    public function topic()
+    {
+        return $this->belongsTo(Topic::class);
+    }
+
+    public function questions()
+    {
+        return $this->belongsToMany(Question::class, 'quiz_questions');
+    }
+
+    public function attempts()
+    {
+        return $this->hasMany(QuizAttempt::class);
+    }
+
+    public function minigameAttempts()
+    {
+        return $this->hasMany(MinigameAttempt::class);
+    }
+}
+=== QuizAttempt.php ===
+<?php
+// FILE: app/Models/QuizAttempt.php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class QuizAttempt extends Model
+{
+    use HasFactory;
+
+    protected $table = 'quiz_attempts';
+
+    protected $fillable = [
+        'student_id',
+        'quiz_id',
+        'score',
+        'total_questions',
+        'time_taken_seconds',
+        'current_streak',
+        'max_streak',
+        'total_xp',
+    ];
+
+    protected $casts = [
+        'score'              => 'integer',
+        'total_questions'    => 'integer',
+        'time_taken_seconds' => 'integer',
+        'current_streak'     => 'integer',
+        'max_streak'         => 'integer',
+        'total_xp'           => 'integer',
+    ];
+
+    public function quiz()
+    {
+        return $this->belongsTo(Quiz::class, 'quiz_id');
+    }
+
+    public function student()
+    {
+        return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function responses()
+    {
+        return $this->hasMany(QuestionResponse::class, 'quiz_attempt_id');
+    }
+
+    public function getAccuracyPercentageAttribute(): int
+    {
+        $total = max(1, (int) $this->total_questions);
+        return (int) round(((int) $this->score / $total) * 100);
+    }
+
+    public function getFormattedDurationAttribute(): string
+    {
+        $seconds = max(0, (int) ($this->time_taken_seconds ?? 0));
+        $mins = intdiv($seconds, 60);
+        $secs = $seconds % 60;
+
+        return $mins > 0 ? "{$mins}m {$secs}s" : "{$secs}s";
+    }
+}
+=== QuizSession.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class QuizSession extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'student_id',
+        'subject',
+        'total_questions',
+        'score',
+        'final_level',
+        'question_log',
+        'started_at',
+        'completed_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'question_log' => 'array',
+            'started_at'   => 'datetime',
+            'completed_at' => 'datetime',
+        ];
+    }
+
+    public function student()
+    {
+        return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function getAccuracyAttribute(): int
+    {
+        if ($this->total_questions === 0) return 0;
+        return (int) round(($this->score / $this->total_questions) * 100);
+    }
+}
+=== StudentActivityLog.php ===
+<?php
+// FILE: app/Models/StudentActivityLog.php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Schema;
+
+class StudentActivityLog extends Model
+{
+    protected $fillable = [
+        'user_id',
+        'class_id',
+        'action',
+        'category',
+        'description',
+        'metadata',
+        'ip_address',
+        'user_agent',
+    ];
+
+    protected $casts = [
+        'metadata' => 'array',
+    ];
+
+    public function student(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function classroom(): BelongsTo
+    {
+        return $this->belongsTo(Classroom::class, 'class_id');
+    }
+
+    public static function record(User|int $user, string $action, string $category, string $description, array $metadata = [], ?int $classId = null): ?self
+    {
+        try {
+            if (!Schema::hasTable('student_activity_logs')) {
+                return null;
+            }
+
+            $userId          = $user instanceof User ? $user->id : $user;
+            $resolvedClassId = $classId ?? (isset($metadata['class_id']) ? (int) $metadata['class_id'] : null);
+            $request         = request();
+
+            if ($resolvedClassId && !isset($metadata['class_id'])) {
+                $metadata['class_id'] = $resolvedClassId;
+            }
+
+            $payload = [
+                'user_id'     => $userId,
+                'action'      => $action,
+                'category'    => $category,
+                'description' => $description,
+                'metadata'    => empty($metadata) ? null : $metadata,
+                'ip_address'  => $request?->ip(),
+                'user_agent'  => $request ? mb_substr((string) $request->userAgent(), 0, 500) : null,
+            ];
+
+            if (Schema::hasColumn('student_activity_logs', 'class_id')) {
+                $payload['class_id'] = $resolvedClassId;
+            }
+
+            return static::create($payload);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+}
+=== StudentBadge.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class StudentBadge extends Model
+{
+    protected $table = 'student_badges';
+
+    protected $fillable = [
+        'student_id',
+        'badge_id',
+        'class_id',
+        'quiz_id',
+        'earned_at',
+        'is_read',
+    ];
+
+    protected $casts = [
+        'earned_at' => 'datetime',
+        'is_read'   => 'boolean',
+    ];
+
+    public function badge()
+    {
+        return $this->belongsTo(Badge::class, 'badge_id');
+    }
+
+    public function student()
+    {
+        return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function classroom()
+    {
+        return $this->belongsTo(Classroom::class, 'class_id');
+    }
+
+    public function quiz()
+    {
+        return $this->belongsTo(Quiz::class, 'quiz_id');
+    }
+}
+=== StudentProgress.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class StudentProgress extends Model
+{
+    protected $table = 'student_progress';
+
+    protected $fillable = [
+        'student_id',
+        'topic_id',
+        'mastery_level',
+        'status',
+        'attempts_count',
+        'last_ai_explanation',
+        'ai_triggered_at',
+        'last_attempted_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'ai_triggered_at'    => 'datetime',
+            'last_attempted_at'  => 'datetime',
+        ];
+    }
+
+    public function student()
+    {
+        return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function topic()
+    {
+        return $this->belongsTo(Topic::class);
+    }
+}
+
+=== Topic.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Topic extends Model
+{
+    protected $fillable = [
+        'parent_topic_id',
+        'subject',
+        'name',
+        'deped_reference',
+        'order_index',
+        'difficulty_level',
+        'lesson_content',
+        'lesson_resource_url',
+    ];
+
+    public function parentTopic()
+    {
+        return $this->belongsTo(Topic::class, 'parent_topic_id');
+    }
+
+    public function childTopics()
+    {
+        return $this->hasMany(Topic::class, 'parent_topic_id');
+    }
+
+    public function questions()
+    {
+        return $this->hasMany(Question::class);
+    }
+
+    public function quizzes()
+    {
+        return $this->hasMany(Quiz::class);
+    }
+}
+
+=== User.php ===
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Schema;
+
+class User extends Authenticatable
+{
+    use HasFactory, Notifiable;
+
+    protected $fillable = [
+        'name',
+        'first_name',
+        'last_name',
+        'email',
+        'password',
+        'role',
+        'grade_level',
+        'avatar_url',
+        'total_xp',
+        'xp',
+        'level',
+        'skill_rating',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'password'          => 'hashed',
+            'total_xp'          => 'integer',
+            'xp'                => 'integer',
+            'level'             => 'integer',
+            'skill_rating'      => 'integer',
+        ];
+    }
+
+    public function isStudent(): bool
+    {
+        return ($this->role ?? 'student') === 'student';
+    }
+
+    public function isTeacher(): bool
+    {
+        return $this->role === 'teacher';
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === 'admin';
+    }
+
+    public function ownedClasses()
+    {
+        return $this->hasMany(Classroom::class, 'teacher_id');
+    }
+
+    public function joinedClasses()
+    {
+        return $this->belongsToMany(Classroom::class, 'class_student', 'student_id', 'class_id')
+            ->withTimestamps();
+    }
+
+    public function quizAttempts()
+    {
+        return $this->hasMany(QuizAttempt::class, 'student_id');
+    }
+
+    public function badges()
+    {
+        return $this->belongsToMany(Badge::class, 'student_badges', 'student_id', 'badge_id')
+            ->withPivot(['id', 'quiz_id', 'class_id', 'earned_at', 'is_read'])
+            ->withTimestamps();
+    }
+
+    public function studentBadges()
+    {
+        return $this->hasMany(StudentBadge::class, 'student_id')
+            ->with(['badge', 'quiz'])
+            ->latest('earned_at');
+    }
+
+    public function badgeNotifications()
+    {
+        return $this->hasMany(BadgeNotification::class, 'student_id');
+    }
+
+    /**
+     * Single source of truth for the user's cumulative XP.
+     */
+    public function getCurrentXpAttribute(): int
+    {
+        if (array_key_exists('total_xp', $this->attributes) && $this->attributes['total_xp'] !== null) {
+            return (int) $this->attributes['total_xp'];
+        }
+
+        if (array_key_exists('xp', $this->attributes) && $this->attributes['xp'] !== null) {
+            return (int) $this->attributes['xp'];
+        }
+
+        return (int) $this->quizAttempts()->sum('total_xp');
+    }
+
+    /**
+     * Current level (Level 1 starts at 0 XP; +1 level every 1,000 XP).
+     */
+    public function getCurrentLevelAttribute(): int
+    {
+        return (int) floor($this->current_xp / 1000) + 1;
+    }
+
+    /**
+     * XP earned within the current level (0 - 999).
+     */
+    public function getLevelXpAttribute(): int
+    {
+        return $this->current_xp % 1000;
+    }
+
+    /**
+     * Percentage fill (12 - 100) for the sidebar & dashboard XP progress bars.
+     */
+    public function getLevelProgressPercentAttribute(): int
+    {
+        return (int) min(100, max(12, round(($this->level_xp / 1000) * 100)));
+    }
+
+    /**
+     * Atomically add XP to the user record and return the fresh XP payload.
+     */
+    public function addXp(int $earnedXp): array
+    {
+        $columns = Schema::getColumnListing($this->getTable());
+        $hasTotalXp = in_array('total_xp', $columns, true);
+        $hasXp = in_array('xp', $columns, true);
+        $hasLevel = in_array('level', $columns, true);
+
+        if ($earnedXp > 0) {
+            if ($hasTotalXp) {
+                $this->increment('total_xp', $earnedXp);
+            } elseif ($hasXp) {
+                $this->increment('xp', $earnedXp);
+            }
+
+            $this->refresh();
+
+            $newTotal = $this->current_xp;
+            $updates = [];
+
+            if ($hasTotalXp && $hasXp && (int) $this->xp !== $newTotal) {
+                $updates['xp'] = $newTotal;
+            }
+            if ($hasLevel) {
+                $updates['level'] = (int) floor($newTotal / 1000) + 1;
+            }
+
+            if (!empty($updates)) {
+                $this->forceFill($updates)->save();
+                $this->refresh();
+            }
+        }
+
+        return $this->xpPayload();
+    }
+
+    /**
+     * Re-sync the user's stored XP and level columns with the sum of all QuizAttempts.
+     */
+    public function syncXpFromAttempts(): array
+    {
+        $summed = (int) $this->quizAttempts()->sum('total_xp');
+        $columns = Schema::getColumnListing($this->getTable());
+        $updates = [];
+
+        if (in_array('total_xp', $columns, true)) {
+            $updates['total_xp'] = $summed;
+        }
+        if (in_array('xp', $columns, true)) {
+            $updates['xp'] = $summed;
+        }
+        if (in_array('level', $columns, true)) {
+            $updates['level'] = (int) floor($summed / 1000) + 1;
+        }
+
+        if (!empty($updates)) {
+            $this->forceFill($updates)->save();
+            $this->refresh();
+        }
+
+        return $this->xpPayload();
+    }
+
+    /**
+     * Standardized XP payload returned in JSON responses for live UI updates.
+     */
+    public function xpPayload(): array
+    {
+        return [
+            'user_total_xp'          => $this->current_xp,
+            'user_level'             => $this->current_level,
+            'level_xp'               => $this->level_xp,
+            'level_next_xp'          => 1000,
+            'level_progress_percent' => $this->level_progress_percent,
+        ];
+    }
+}
