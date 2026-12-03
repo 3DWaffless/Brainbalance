@@ -307,11 +307,6 @@
                 </button>
             </div>
 
-            @if(session('success'))
-                <div class="mb-4 p-3 rounded-2xl bg-lime-50 border-2 border-lime-300 text-lime-800 text-xs font-black">
-                    ✅ {{ session('success') }}
-                </div>
-            @endif
 
             @if($isTeacherOrAdmin)
                 <!-- UNIFIED QUIZ-MAKER STYLE COMPOSER -->

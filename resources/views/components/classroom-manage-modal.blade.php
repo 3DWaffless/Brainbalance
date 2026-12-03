@@ -2,6 +2,7 @@
 @if (auth()->check() && (auth()->user()->role === 'admin' || (auth()->user()->role === 'teacher' && (int) $classroom->teacher_id === (int) auth()->id())))
     @php
         $joinCode = $classroom->class_code ?? $classroom->code ?? 'N/A';
+        $dateVal = old('schedule_date', $classroom->schedule_date ? $classroom->schedule_date->format('Y-m-d') : '');
         $selectedDays = (array) old('schedule_days', is_array($classroom->schedule_days ?? null) ? $classroom->schedule_days : []);
         $startVal = old('start_time', $classroom->start_time ? substr((string) $classroom->start_time, 0, 5) : '');
         $endVal   = old('end_time', $classroom->end_time ? substr((string) $classroom->end_time, 0, 5) : '');
@@ -72,7 +73,12 @@
                 </div>
 
                 <div class="p-3.5 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8] space-y-2.5">
-                    <label class="block text-xs font-black uppercase tracking-wide text-[#0066D6]">🗓️ Class Schedule</label>
+                    <label class="block text-xs font-black uppercase tracking-wide text-[#0066D6]">🗓️ Class Date &amp; Time</label>
+                    <div>
+                        <label class="block text-[11px] font-black uppercase text-[#5A7696] mb-1">Class Date</label>
+                        <input type="date" name="schedule_date" value="{{ $dateVal }}"
+                               class="w-full h-10 px-3 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-[#0D2B4E] outline-none focus:border-[#0066D6]">
+                    </div>
                     <div class="flex flex-wrap gap-1.5">
                         @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $day)
                             <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border-2 border-[#B8E2F8] text-xs font-black text-[#0D2B4E] cursor-pointer select-none">

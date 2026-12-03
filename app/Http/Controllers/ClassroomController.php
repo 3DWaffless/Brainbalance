@@ -107,10 +107,11 @@ class ClassroomController extends Controller
             'subject'         => 'required|string|in:Math,English,math,english',
             'class_code'      => 'nullable|string|alpha_num|min:4|max:12',
             'section'         => 'nullable|string|max:255',
+            'schedule_date'   => 'nullable|date',
             'schedule_days'   => 'nullable|array',
             'schedule_days.*' => 'string|in:Mon,Tue,Wed,Thu,Fri,Sat,Sun',
             'start_time'      => 'nullable|date_format:H:i',
-            'end_time'        => 'nullable|date_format:H:i',
+            'end_time'        => 'nullable|date_format:H:i|after_or_equal:start_time',
         ]);
 
         $requestedCode = strtoupper(trim((string) $request->input('class_code', '')));
@@ -143,6 +144,9 @@ class ClassroomController extends Controller
         }
         if (Schema::hasColumn('classes', 'qr_token')) {
             $attributes['qr_token'] = Str::random(24);
+        }
+        if (Schema::hasColumn('classes', 'schedule_date')) {
+            $attributes['schedule_date'] = filled($request->schedule_date) ? $request->schedule_date : null;
         }
         if (Schema::hasColumn('classes', 'schedule_days')) {
             $days = array_values(array_filter((array) $request->input('schedule_days', [])));
@@ -348,10 +352,11 @@ class ClassroomController extends Controller
             'grade_level'     => 'nullable|string|max:50',
             'section'         => 'nullable|string|max:100',
             'description'     => 'nullable|string|max:1000',
+            'schedule_date'   => 'nullable|date',
             'schedule_days'   => 'nullable|array',
             'schedule_days.*' => 'string|in:Mon,Tue,Wed,Thu,Fri,Sat,Sun',
             'start_time'      => 'nullable|date_format:H:i',
-            'end_time'        => 'nullable|date_format:H:i',
+            'end_time'        => 'nullable|date_format:H:i|after_or_equal:start_time',
         ]);
 
         $classroom->name = trim($validated['name']);
@@ -367,6 +372,9 @@ class ClassroomController extends Controller
         }
         if (Schema::hasColumn('classes', 'description')) {
             $classroom->description = filled($validated['description'] ?? null) ? trim($validated['description']) : null;
+        }
+        if (Schema::hasColumn('classes', 'schedule_date')) {
+            $classroom->schedule_date = filled($validated['schedule_date'] ?? null) ? $validated['schedule_date'] : null;
         }
         if (Schema::hasColumn('classes', 'schedule_days')) {
             $days = array_values(array_filter((array) ($validated['schedule_days'] ?? [])));

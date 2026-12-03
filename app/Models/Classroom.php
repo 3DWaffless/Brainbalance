@@ -19,6 +19,7 @@ class Classroom extends Model
         'description',
         'subject',
         'section',
+        'schedule_date',
         'schedule_days',
         'start_time',
         'end_time',
@@ -29,6 +30,7 @@ class Classroom extends Model
     protected function casts(): array
     {
         return [
+            'schedule_date' => 'date:Y-m-d',
             'schedule_days' => 'array',
         ];
     }
@@ -38,10 +40,6 @@ class Classroom extends Model
         static::creating(function (Classroom $classroom) {
             if (Schema::hasColumn('classes', 'class_code') && empty($classroom->class_code)) {
                 $classroom->class_code = strtoupper(Str::random(6));
-            }
-
-            if (Schema::hasColumn('classes', 'code') && empty($classroom->code)) {
-                $classroom->code = $classroom->class_code ?: ('BB-' . strtoupper(Str::random(4)));
             }
 
             if (Schema::hasColumn('classes', 'qr_token') && empty($classroom->qr_token)) {
@@ -58,6 +56,7 @@ class Classroom extends Model
 
     public function getFormattedScheduleAttribute(): string
     {
+        $dateStr = $this->schedule_date ? $this->schedule_date->format('M d, Y') : '';
         $days = is_array($this->schedule_days) ? implode(', ', $this->schedule_days) : '';
         $time = '';
 
@@ -65,9 +64,11 @@ class Classroom extends Model
             $start = date('g:i A', strtotime($this->start_time));
             $end = date('g:i A', strtotime($this->end_time));
             $time = "{$start} - {$end}";
+        } elseif ($this->start_time) {
+            $time = date('g:i A', strtotime($this->start_time));
         }
 
-        return trim(implode(' • ', array_filter([$days, $time]))) ?: 'No schedule set';
+        return trim(implode(' • ', array_filter([$dateStr, $days, $time]))) ?: 'No schedule set';
     }
 
     public function matchesStudentSection(User $student): bool

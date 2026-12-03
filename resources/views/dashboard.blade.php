@@ -377,23 +377,33 @@
                 </div>
 
                 <div class="p-3 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8] space-y-2.5">
-                    <label class="block text-[11px] font-black text-[#0066D6] uppercase">🗓️ Class Schedule (Optional)</label>
-                    <div class="flex flex-wrap gap-1.5">
-                        @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $day)
-                            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border-2 border-[#B8E2F8] text-xs font-black text-brand-text cursor-pointer select-none">
-                                <input type="checkbox" name="schedule_days[]" value="{{ $day }}" @checked(in_array($day, (array) old('schedule_days', []))) class="accent-[#0066D6]">
-                                <span>{{ $day }}</span>
-                            </label>
-                        @endforeach
+                    <label class="block text-[11px] font-black text-[#0066D6] uppercase">🗓️ Class Date &amp; Time</label>
+
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">Class Date</label>
+                        <input type="date" name="schedule_date" value="{{ old('schedule_date') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text focus:outline-none focus:border-[#0066D6]">
                     </div>
+
+                    <div>
+                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Weekly Days (Optional)</label>
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $day)
+                                <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border-2 border-[#B8E2F8] text-xs font-black text-brand-text cursor-pointer select-none">
+                                    <input type="checkbox" name="schedule_days[]" value="{{ $day }}" @checked(in_array($day, (array) old('schedule_days', []))) class="accent-[#0066D6]">
+                                    <span>{{ $day }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                    </div>
+
                     <div class="grid grid-cols-2 gap-2.5">
                         <div>
                             <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">Start Time</label>
-                            <input type="time" name="start_time" value="{{ old('start_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text">
+                            <input type="time" name="start_time" value="{{ old('start_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text focus:outline-none focus:border-[#0066D6]">
                         </div>
                         <div>
                             <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">End Time</label>
-                            <input type="time" name="end_time" value="{{ old('end_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text">
+                            <input type="time" name="end_time" value="{{ old('end_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text focus:outline-none focus:border-[#0066D6]">
                         </div>
                     </div>
                 </div>
