@@ -6,7 +6,7 @@
 @section('content')
 <div class="flex flex-col gap-6 sm:gap-8 w-full">
 
-    @if(Auth::user()->isTeacher())
+@if(Auth::user()->isTeacher())
     @php
         $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
     @endphp
@@ -209,19 +209,6 @@
         </div>
     </div>
 @else
-                    <button type="button"
-                            disabled
-                            title="Create at least one classroom first before creating a quiz."
-                            class="text-xs py-2.5 px-4 rounded-xl font-black bg-slate-200 text-slate-400 border-2 border-slate-300 cursor-not-allowed select-none">
-                        Create Quiz
-                    </button>
-                @endif
-                <button type="button" onclick="openCreateClassModal()" class="btn-tactile-primary text-xs py-2.5 px-4 cursor-pointer">
-                    Create Class
-                </button>
-            </div>
-        </div>
-    @else
         <!-- STUDENT GAMIFIED ADVENTURE HERO BANNER -->
         @php
             $xp = Auth::user()->total_xp ?? 0;
