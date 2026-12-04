@@ -31,7 +31,7 @@
         : $classroom->announcements()->with(['user', 'submissions.student'])->latest()->get();
 
     $modules = $classroom->relationLoaded('modules')
-        ? $classroom->modules
+        ? $classroom->modules->sortByDesc('created_at')->values()
         : (method_exists($classroom, 'modules') ? $classroom->modules()->latest()->get() : collect());
 
     $quizzes = $classroom->relationLoaded('quizzes')
@@ -46,8 +46,8 @@
         : url("/classes/{$classroom->id}/announcements");
 
     $storeModuleAction = \Illuminate\Support\Facades\Route::has('modules.store')
-        ? route('modules.store', $classroom->id)
-        : url("/classes/{$classroom->id}/modules");
+        ? route('modules.store')
+        : url('/modules');
 
     $updateClassAction = \Illuminate\Support\Facades\Route::has('classes.update')
         ? route('classes.update', $classroom->id)
@@ -56,7 +56,28 @@
     $destroyClassAction = \Illuminate\Support\Facades\Route::has('classes.destroy')
         ? route('classes.destroy', $classroom->id)
         : url("/classes/{$classroom->id}");
+
+    $createQuizUrl = \Illuminate\Support\Facades\Route::has('quiz.create')
+        ? route('quiz.create', ['class_id' => $classroom->id])
+        : (\Illuminate\Support\Facades\Route::has('quizzes.create')
+            ? route('quizzes.create', ['class_id' => $classroom->id])
+            : null);
 @endphp
+
+<!-- FLASH MESSAGES & VALIDATION ERRORS -->
+@if(session('success'))
+    <div class="mb-4 p-3.5 rounded-2xl bg-lime-50 border-2 border-lime-400 text-lime-900 font-black text-xs flex items-center justify-between">
+        <span>✅ {{ session('success') }}</span>
+    </div>
+@endif
+
+@if($errors->any())
+    <div class="mb-4 p-3.5 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-800 font-black text-xs space-y-1">
+        @foreach($errors->all() as $error)
+            <div>⚠️ {{ $error }}</div>
+        @endforeach
+    </div>
+@endif
 
 <!-- TOP BREADCRUMB -->
 <div class="mb-4 flex items-center justify-between">
@@ -111,8 +132,8 @@
                     ⚙️ Edit Class
                 </button>
 
-                @if(\Illuminate\Support\Facades\Route::has('quizzes.create'))
-                    <a href="{{ route('quizzes.create', ['class_id' => $classroom->id]) }}"
+                @if($createQuizUrl)
+                    <a href="{{ $createQuizUrl }}"
                        class="btn-tactile-primary text-xs py-2.5 px-4">
                         🧩 + Build Quiz
                     </a>
@@ -320,7 +341,11 @@
 
                     $submitAssignmentUrl = \Illuminate\Support\Facades\Route::has('assignments.submit')
                         ? route('assignments.submit', $announcement->id)
-                        : url("/announcements/{$announcement->id}/submit");
+                        : url("/assignments/{$announcement->id}/submit");
+
+                    $viewAnnouncementFileUrl = \Illuminate\Support\Facades\Route::has('announcements.view')
+                        ? route('announcements.view', $announcement->id)
+                        : asset('storage/' . ltrim($announcement->file_path ?? '', '/'));
                 @endphp
 
                 <div class="card-tactile bg-white space-y-3">
@@ -383,7 +408,7 @@
                                     {{ $announcement->file_name ?? basename($announcement->file_path) }}
                                 </span>
                             </div>
-                            <a href="{{ asset('storage/' . ltrim($announcement->file_path, '/')) }}" target="_blank"
+                            <a href="{{ $viewAnnouncementFileUrl }}" target="_blank"
                                class="px-3 py-1.5 rounded-xl bg-[#0066D6] text-white font-black text-[11px] shrink-0">
                                 Open / Download
                             </a>
@@ -404,6 +429,11 @@
                                 @if($mySubmissions->count() > 0)
                                     <div class="space-y-2">
                                         @foreach($mySubmissions as $sub)
+                                            @php
+                                                $subFileUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
+                                                    ? route('assignments.submission.download', $sub->id)
+                                                    : asset('storage/' . ltrim($sub->file_path ?? '', '/'));
+                                            @endphp
                                             <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
                                                 <div class="flex items-center gap-1.5 min-w-0">
                                                     <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-black text-[10px]">
@@ -411,7 +441,7 @@
                                                     </span>
                                                     @if(!empty($sub->file_path))
                                                         <x-file-ext-badge :file="$sub->file_path" :name="$sub->file_name ?? ''" />
-                                                        <a href="{{ asset('storage/' . ltrim($sub->file_path, '/')) }}" target="_blank" class="font-extrabold text-[#0066D6] hover:underline truncate">
+                                                        <a href="{{ $subFileUrl }}" target="_blank" class="font-extrabold text-[#0066D6] hover:underline truncate">
                                                             {{ $sub->file_name ?? basename($sub->file_path) }}
                                                         </a>
                                                     @endif
@@ -452,7 +482,10 @@
                                             @php
                                                 $gradeUrl = \Illuminate\Support\Facades\Route::has('assignments.grade')
                                                     ? route('assignments.grade', $sub->id)
-                                                    : url("/submissions/{$sub->id}/grade");
+                                                    : url("/assignments/submissions/{$sub->id}/grade");
+                                                $subFileUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
+                                                    ? route('assignments.submission.download', $sub->id)
+                                                    : asset('storage/' . ltrim($sub->file_path ?? '', '/'));
                                             @endphp
                                             <div class="p-3 rounded-2xl bg-[#F8FCFF] border border-[#D4F1FC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                                 <div class="space-y-1 min-w-0">
@@ -467,7 +500,7 @@
                                                     @if(!empty($sub->file_path))
                                                         <div class="flex items-center gap-1.5">
                                                             <x-file-ext-badge :file="$sub->file_path" :name="$sub->file_name ?? ''" />
-                                                            <a href="{{ asset('storage/' . ltrim($sub->file_path, '/')) }}" target="_blank"
+                                                            <a href="{{ $subFileUrl }}" target="_blank"
                                                                class="text-xs font-extrabold text-[#0066D6] hover:underline truncate">
                                                                 {{ $sub->file_name ?? basename($sub->file_path) }}
                                                             </a>
@@ -477,7 +510,6 @@
 
                                                 <form method="POST" action="{{ $gradeUrl }}" class="flex items-center gap-1.5 shrink-0">
                                                     @csrf
-                                                    @method('PATCH')
                                                     <input type="number" name="score" value="{{ $sub->score }}" min="0" max="100" placeholder="Score"
                                                            class="w-20 px-2.5 py-1 rounded-xl border-2 border-[#B8E2F8] bg-white font-black text-xs text-brand-text">
                                                     <button type="submit" class="px-3 py-1 rounded-xl bg-lime-500 hover:bg-lime-600 text-white font-black text-[11px] cursor-pointer">
@@ -517,9 +549,12 @@
                 @if($isTeacherOrAdmin)
                     <form method="POST" action="{{ $storeModuleAction }}" enctype="multipart/form-data" class="mb-4 p-3 rounded-2xl bg-[#F2FAFF] border border-[#B8E2F8] space-y-2">
                         @csrf
-                        <input type="text" name="title" required placeholder="New module title..."
+                        <input type="hidden" name="class_id" value="{{ $classroom->id }}">
+
+                        <input type="text" name="title" value="{{ old('title') }}" required placeholder="New module title..."
                                class="w-full px-3 py-1.5 rounded-xl border border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text">
-                        <input type="file" name="file" class="w-full text-[11px] font-bold text-slate-500">
+                        <input type="file" name="file" required
+                               class="w-full text-[11px] font-bold text-slate-500">
                         <button type="submit" class="w-full py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-xs cursor-pointer">
                             + Add Module
                         </button>
@@ -529,15 +564,50 @@
                 @if($modules->count() > 0)
                     <div class="space-y-2.5">
                         @foreach($modules as $mod)
-                            <div class="p-3 rounded-2xl bg-[#F8FCFF] border border-[#D4F1FC] space-y-1.5">
-                                <div class="font-black text-xs text-brand-text">{{ $mod->title }}</div>
+                            @php
+                                $readModuleUrl = \Illuminate\Support\Facades\Route::has('modules.read')
+                                    ? route('modules.read', $mod->id)
+                                    : url("/modules/{$mod->id}/read");
+                                $downloadModuleUrl = \Illuminate\Support\Facades\Route::has('modules.download')
+                                    ? route('modules.download', $mod->id)
+                                    : asset('storage/' . ltrim($mod->file_path ?? '', '/'));
+                                $deleteModuleUrl = \Illuminate\Support\Facades\Route::has('modules.destroy')
+                                    ? route('modules.destroy', $mod->id)
+                                    : url("/modules/{$mod->id}");
+                            @endphp
+                            <div class="p-3 rounded-2xl bg-[#F8FCFF] border border-[#D4F1FC] space-y-2">
+                                <div class="flex items-start justify-between gap-2">
+                                    <a href="{{ $readModuleUrl }}" class="font-black text-xs text-brand-text hover:text-[#0066D6] leading-snug">
+                                        {{ $mod->title }}
+                                    </a>
+                                    @if($isTeacherOrAdmin)
+                                        <form method="POST" action="{{ $deleteModuleUrl }}" onsubmit="return confirm('Delete this module?');" class="shrink-0">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" title="Delete Module" class="text-[11px] font-black text-rose-500 hover:text-rose-700 cursor-pointer">
+                                                ✕
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div>
+
                                 @if(!empty($mod->file_path))
-                                    <div class="flex items-center justify-between gap-2">
-                                        <x-file-ext-badge :file="$mod->file_path" :name="$mod->file_name ?? ''" />
-                                        <a href="{{ asset('storage/' . ltrim($mod->file_path, '/')) }}" target="_blank"
-                                           class="text-[11px] font-black text-[#0066D6] hover:underline">
-                                            Download &rarr;
-                                        </a>
+                                    <div class="flex items-center justify-between gap-2 pt-0.5">
+                                        <div class="flex items-center gap-1.5 min-w-0">
+                                            <x-file-ext-badge :file="$mod->file_path" :name="$mod->file_name ?? ''" />
+                                            <span class="text-[10px] font-bold text-slate-400 truncate">
+                                                {{ $mod->formatted_size ?? '' }}
+                                            </span>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <a href="{{ $readModuleUrl }}" class="text-[11px] font-black text-[#0066D6] hover:underline">
+                                                Read
+                                            </a>
+                                            <span class="text-slate-300">•</span>
+                                            <a href="{{ $downloadModuleUrl }}" class="text-[11px] font-black text-lime-700 hover:underline">
+                                                Download
+                                            </a>
+                                        </div>
                                     </div>
                                 @endif
                             </div>
@@ -572,8 +642,8 @@
             <h2 class="font-display text-lg font-bold text-brand-text">📝 Class Quizzes &amp; Assessments</h2>
             <p class="text-xs font-bold text-slate-500">All quizzes assigned to {{ $classroom->name }}.</p>
         </div>
-        @if($isTeacherOrAdmin && \Illuminate\Support\Facades\Route::has('quizzes.create'))
-            <a href="{{ route('quizzes.create', ['class_id' => $classroom->id]) }}" class="btn-tactile-primary text-xs py-2 px-4">
+        @if($isTeacherOrAdmin && $createQuizUrl)
+            <a href="{{ $createQuizUrl }}" class="btn-tactile-primary text-xs py-2 px-4">
                 ➕ New Quiz
             </a>
         @endif
@@ -592,6 +662,13 @@
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs font-bold">
                     @foreach($quizzes as $qz)
+                        @php
+                            $showQuizUrl = \Illuminate\Support\Facades\Route::has('quiz.show')
+                                ? route('quiz.show', $qz->id)
+                                : (\Illuminate\Support\Facades\Route::has('quizzes.show')
+                                    ? route('quizzes.show', $qz->id)
+                                    : url("/quiz/{$qz->id}"));
+                        @endphp
                         <tr class="hover:bg-[#F8FCFF]">
                             <td class="py-3 px-3 font-black text-brand-text">🧩 {{ $qz->title }}</td>
                             <td class="py-3 px-3">
@@ -601,11 +678,9 @@
                             </td>
                             <td class="py-3 px-3 text-slate-500">{{ optional($qz->created_at)->format('M d, Y') }}</td>
                             <td class="py-3 px-3 text-right">
-                                @if(\Illuminate\Support\Facades\Route::has('quizzes.show'))
-                                    <a href="{{ route('quizzes.show', $qz->id) }}" class="text-[#0066D6] font-black hover:underline">
-                                        {{ $isTeacherOrAdmin ? 'Manage / Results' : 'Take Quiz' }} &rarr;
-                                    </a>
-                                @endif
+                                <a href="{{ $showQuizUrl }}" class="text-[#0066D6] font-black hover:underline">
+                                    {{ $isTeacherOrAdmin ? 'Manage / Results' : 'Take Quiz' }} &rarr;
+                                </a>
                             </td>
                         </tr>
                     @endforeach
