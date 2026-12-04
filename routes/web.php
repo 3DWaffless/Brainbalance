@@ -128,6 +128,7 @@ Route::middleware('auth')->group(function () {
 
     // DYNAMIC ROUTE MUST GO LAST IN THE QUIZ SECTION
     Route::get('/quiz/{quiz}', [QuizController::class, 'show'])->name('quiz.show');
+    Route::get('/quizzes/{quiz}', [QuizController::class, 'show'])->name('quizzes.show');
 
     // Module Routes
     Route::get('/modules', [ModuleController::class, 'index'])->name('modules.index');

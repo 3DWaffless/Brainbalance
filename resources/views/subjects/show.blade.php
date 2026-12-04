@@ -78,9 +78,7 @@
 
     $createQuizUrl = \Illuminate\Support\Facades\Route::has('quiz.create')
         ? route('quiz.create', ['class_id' => $classroom->id])
-        : (\Illuminate\Support\Facades\Route::has('quizzes.create')
-            ? route('quizzes.create', ['class_id' => $classroom->id])
-            : null);
+        : null;
 
     $activeTab = request('tab', 'stream');
     if (!in_array($activeTab, ['stream', 'modules', 'assessments', 'students', 'info'], true)) {
@@ -652,7 +650,7 @@
 <!-- TAB 2: MOODLE / CANVAS ACCORDION MODULES WORKSPACE -->
 <div id="ws-panel-modules" class="{{ $activeTab === 'modules' ? '' : 'hidden' }} max-w-4xl mx-auto space-y-4 mb-8">
 
-    <!-- Top "General" Collapsible Card (Matches Screenshot Header Bar) -->
+    <!-- Top "General" Collapsible Card -->
     <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <button type="button" onclick="toggleModuleSection('general')"
@@ -788,7 +786,7 @@
         </div>
     </div>
 
-    <!-- Individual Module Cards (e.g., Module 0: COURSE INTRODUCTION, Module 1: Prelim) -->
+    <!-- Individual Module Cards -->
     @foreach($moduleSections as $section)
         @php
             $updateSectionUrl = \Illuminate\Support\Facades\Route::has('module-sections.update')
@@ -1035,9 +1033,7 @@
                         @php
                             $showQuizUrl = \Illuminate\Support\Facades\Route::has('quiz.show')
                                 ? route('quiz.show', $qz->id)
-                                : (\Illuminate\Support\Facades\Route::has('quizzes.show')
-                                    ? route('quizzes.show', $qz->id)
-                                    : url("/quiz/{$qz->id}"));
+                                : url("/quiz/{$qz->id}");
                         @endphp
                         <tr class="hover:bg-[#F8FCFF]">
                             <td class="py-3 px-3 font-black text-brand-text">🧩 {{ $qz->title }}</td>
