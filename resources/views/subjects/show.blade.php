@@ -160,7 +160,6 @@
                     <div class="flex items-center gap-1.5 shrink-0">
                         <form method="POST" action="{{ $approveUrl }}">
                             @csrf
-                            @method('PATCH')
                             <button type="submit" class="px-3 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-600 text-white font-black text-[11px] cursor-pointer">
                                 ✓ Approve
                             </button>
