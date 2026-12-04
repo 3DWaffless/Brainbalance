@@ -86,28 +86,28 @@ class ModuleController extends Controller
     protected function detectMimeType(string $ext): string
     {
         return match (strtolower($ext)) {
-            'pdf'         => 'application/pdf',
+            'pdf'              => 'application/pdf',
             'txt', 'md', 'log' => 'text/plain; charset=utf-8',
-            'csv'         => 'text/csv; charset=utf-8',
-            'json'        => 'application/json; charset=utf-8',
-            'png'         => 'image/png',
-            'jpg', 'jpeg' => 'image/jpeg',
-            'gif'         => 'image/gif',
-            'webp'        => 'image/webp',
-            'svg'         => 'image/svg+xml',
-            'bmp'         => 'image/bmp',
-            'mp3'         => 'audio/mpeg',
-            'wav'         => 'audio/wav',
-            'm4a'         => 'audio/mp4',
-            'ogg'         => 'audio/ogg',
-            'aac'         => 'audio/aac',
-            'flac'        => 'audio/flac',
-            'mp4'         => 'video/mp4',
-            'webm'        => 'video/webm',
-            'mov'         => 'video/quicktime',
-            'avi'         => 'video/x-msvideo',
-            'mkv'         => 'video/x-matroska',
-            default       => 'application/octet-stream',
+            'csv'              => 'text/csv; charset=utf-8',
+            'json'             => 'application/json; charset=utf-8',
+            'png'              => 'image/png',
+            'jpg', 'jpeg'      => 'image/jpeg',
+            'gif'              => 'image/gif',
+            'webp'             => 'image/webp',
+            'svg'              => 'image/svg+xml',
+            'bmp'              => 'image/bmp',
+            'mp3'              => 'audio/mpeg',
+            'wav'              => 'audio/wav',
+            'm4a'              => 'audio/mp4',
+            'ogg'              => 'audio/ogg',
+            'aac'              => 'audio/aac',
+            'flac'             => 'audio/flac',
+            'mp4'              => 'video/mp4',
+            'webm'             => 'video/webm',
+            'mov'              => 'video/quicktime',
+            'avi'              => 'video/x-msvideo',
+            'mkv'              => 'video/x-matroska',
+            default            => 'application/octet-stream',
         };
     }
 
@@ -181,13 +181,14 @@ class ModuleController extends Controller
 
         $validated = $request->validate([
             'title'    => 'required|string|max:255',
-            'position' => 'nullable|integer|min:1|max:999',
+            'position' => 'nullable|integer|min:0|max:999',
             'notes'    => 'nullable|string|max:10000',
         ]);
 
-        $nextPos = isset($validated['position']) && $validated['position'] !== null
+        $existingCount = ModuleSection::where('class_id', $classroom->id)->count();
+        $nextPos = $request->filled('position')
             ? (int) $validated['position']
-            : ((int) ModuleSection::where('class_id', $classroom->id)->max('position') + 1);
+            : ($existingCount === 0 ? 0 : ((int) ModuleSection::where('class_id', $classroom->id)->max('position') + 1));
 
         ModuleSection::create([
             'class_id'   => $classroom->id,
@@ -209,7 +210,7 @@ class ModuleController extends Controller
 
         $validated = $request->validate([
             'title'    => 'required|string|max:255',
-            'position' => 'nullable|integer|min:1|max:999',
+            'position' => 'nullable|integer|min:0|max:999',
             'notes'    => 'nullable|string|max:10000',
         ]);
 
@@ -218,7 +219,7 @@ class ModuleController extends Controller
             'notes' => filled($validated['notes'] ?? null) ? trim($validated['notes']) : null,
         ];
 
-        if (isset($validated['position']) && $validated['position'] !== null) {
+        if ($request->filled('position')) {
             $updateData['position'] = (int) $validated['position'];
         }
 
@@ -238,7 +239,7 @@ class ModuleController extends Controller
 
         return redirect()
             ->route('subjects.show', ['classroom' => $classroom->id, 'tab' => 'modules'])
-            ->with('success', 'Module group removed. Any files inside were moved to Uncategorized Modules.');
+            ->with('success', 'Module group removed. Any files inside were moved to General.');
     }
 
     public function store(Request $request)

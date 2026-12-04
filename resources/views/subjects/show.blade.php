@@ -86,7 +86,7 @@
     if (!in_array($activeTab, ['stream', 'modules', 'assessments', 'students', 'info'], true)) {
         $activeTab = 'stream';
     }
-    $nextSectionPosition = ((int) $moduleSections->max('position')) + 1;
+    $nextSectionPosition = $moduleSections->count() === 0 ? 0 : (((int) $moduleSections->max('position')) + 1);
 @endphp
 
 <!-- FLASH MESSAGES & VALIDATION ERRORS -->
@@ -586,9 +586,8 @@
             @endforelse
         </div>
 
-        <!-- RIGHT 4 COLS: CANVAS MODULES QUICK OVERVIEW & SCHEDULE RAIL -->
+        <!-- RIGHT 4 COLS: COURSE MODULES QUICK OVERVIEW & SCHEDULE RAIL -->
         <div class="lg:col-span-4 space-y-5">
-            <!-- MODULES OVERVIEW CARD -->
             <div class="card-tactile bg-white space-y-3">
                 <div class="flex items-center justify-between pb-2.5 border-b-2 border-dashed border-slate-100">
                     <h3 class="font-display text-base font-bold text-brand-text">📚 Course Modules</h3>
@@ -604,12 +603,11 @@
                         @foreach($moduleSections as $sec)
                             <div onclick="switchWorkspaceTab('modules', document.querySelector('.ws-tab-btn[data-tab=\'modules\']'))"
                                  class="p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF5FF] border border-[#D4F1FC] flex items-center justify-between gap-2 cursor-pointer transition">
-                                <div class="min-w-0">
-                                    <div class="text-[10px] font-black uppercase text-[#0066D6]">Module {{ $sec->position }}</div>
-                                    <div class="font-black text-xs text-brand-text truncate">{{ $sec->title }}</div>
+                                <div class="min-w-0 font-black text-xs text-brand-text truncate">
+                                    Module {{ $sec->position }}: {{ $sec->title }}
                                 </div>
                                 <span class="px-2 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-[10px] font-black shrink-0">
-                                    {{ $sec->modules->count() }} {{ \Illuminate\Support\Str::plural('item', $sec->modules->count()) }}
+                                    {{ $sec->modules->count() }}
                                 </span>
                             </div>
                         @endforeach
@@ -633,11 +631,10 @@
                 <button type="button"
                         onclick="switchWorkspaceTab('modules', document.querySelector('.ws-tab-btn[data-tab=\'modules\']'))"
                         class="w-full py-2 rounded-xl bg-[#F2FAFF] hover:bg-[#E0F2FE] border border-[#B8E2F8] text-[#0066D6] font-black text-xs cursor-pointer">
-                    {{ $isTeacherOrAdmin ? '⚙️ Manage Modules & Files' : '📖 View Modules & Ask AI' }}
+                    {{ $isTeacherOrAdmin ? '⚙️ Manage Modules & Files' : '📖 View Course Modules' }}
                 </button>
             </div>
 
-            <!-- QUICK SCHEDULE & INVITE CARD -->
             <div class="card-tactile bg-white space-y-2.5">
                 <h3 class="font-display text-base font-bold text-brand-text">🗓️ Class Schedule</h3>
                 <div class="p-3 rounded-2xl bg-[#F2FAFF] border border-[#B8E2F8] text-xs font-extrabold text-[#0066D6]">
@@ -652,65 +649,146 @@
     </div>
 </div>
 
-<!-- TAB 2: CANVAS-STYLE MODULES WORKSPACE -->
-<div id="ws-panel-modules" class="{{ $activeTab === 'modules' ? '' : 'hidden' }} space-y-5 mb-6">
-    <!-- Top Bar: Create Module Group (e.g., Prelim, Midterm) -->
-    <div class="card-tactile bg-white">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-                <h2 class="font-display text-xl font-bold text-brand-text">📚 Course Modules</h2>
-                <p class="text-xs font-bold text-slate-500">
-                    {{ $isTeacherOrAdmin
-                        ? 'Create organized module groups (e.g., Module 1: Prelim), rename module numbers & titles, and upload PDFs, TXT, videos, audio, or pictures.'
-                        : 'Open any lesson file below to read, watch, listen, and ask BrainBalance AI questions about its content.' }}
-                </p>
-            </div>
+<!-- TAB 2: MOODLE / CANVAS ACCORDION MODULES WORKSPACE -->
+<div id="ws-panel-modules" class="{{ $activeTab === 'modules' ? '' : 'hidden' }} max-w-4xl mx-auto space-y-4 mb-8">
 
-            @if($isTeacherOrAdmin && $hasModuleSectionsTable)
-                <button type="button"
-                        onclick="document.getElementById('new-module-group-form')?.classList.toggle('hidden')"
-                        class="btn-tactile-primary text-xs py-2.5 px-4 cursor-pointer shrink-0">
-                    ➕ Create Module Group
+    <!-- Top "General" Collapsible Card (Matches Screenshot Header Bar) -->
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <button type="button" onclick="toggleModuleSection('general')"
+                    class="flex items-center gap-3 text-left cursor-pointer group">
+                <span id="chevron-general"
+                      class="w-8 h-8 rounded-full border border-slate-200 bg-slate-50 group-hover:bg-sky-50 group-hover:border-sky-200 text-slate-600 group-hover:text-[#0066D6] flex items-center justify-center transition-transform duration-200 {{ $uncategorizedModules->count() > 0 ? 'rotate-90' : '' }}">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                    </svg>
+                </span>
+                <span class="font-display text-base sm:text-lg font-bold text-slate-900">General</span>
+                @if($uncategorizedModules->count() > 0)
+                    <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">
+                        {{ $uncategorizedModules->count() }}
+                    </span>
+                @endif
+            </button>
+
+            <div class="flex items-center gap-3">
+                @if($isTeacherOrAdmin && $hasModuleSectionsTable)
+                    <button type="button"
+                            onclick="document.getElementById('new-module-group-form')?.classList.toggle('hidden')"
+                            class="px-3.5 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-bold text-xs cursor-pointer shadow-2xs">
+                        + New Module
+                    </button>
+                @endif
+
+                <button type="button" id="toggle-all-modules-btn" onclick="toggleAllModuleSections()"
+                        class="text-xs sm:text-sm font-bold text-[#0066D6] hover:underline cursor-pointer">
+                    Collapse all
                 </button>
-            @endif
+            </div>
         </div>
 
+        <!-- Collapsible Create Module Form (Teacher Only) -->
         @if($isTeacherOrAdmin && $hasModuleSectionsTable)
             <form id="new-module-group-form" method="POST" action="{{ $storeModuleSectionAction }}"
-                  class="{{ $moduleSections->count() === 0 ? '' : 'hidden' }} mt-4 pt-4 border-t-2 border-dashed border-slate-100 space-y-3">
+                  class="{{ $moduleSections->count() === 0 ? '' : 'hidden' }} px-5 py-4 bg-slate-50/80 border-t border-slate-200 space-y-3">
                 @csrf
                 <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div class="sm:col-span-3">
-                        <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Module Number *</label>
-                        <input type="number" name="position" min="1" max="999" value="{{ $nextSectionPosition }}" required
-                               class="w-full px-3 py-2 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] font-black text-xs text-brand-text">
+                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Module Number *</label>
+                        <input type="number" name="position" min="0" max="999" value="{{ $nextSectionPosition }}" required
+                               class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0066D6]">
                     </div>
                     <div class="sm:col-span-9">
-                        <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Module Name * (e.g., Prelim, Midterm, Week 1)</label>
+                        <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Module Name * (e.g., COURSE INTRODUCTION, Prelim, Midterm)</label>
                         <input type="text" name="title" required placeholder="e.g. Prelim"
-                               class="w-full px-3.5 py-2 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] font-extrabold text-xs text-brand-text">
+                               class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-bold text-xs text-slate-800 focus:outline-none focus:border-[#0066D6]">
                     </div>
                 </div>
                 <div>
-                    <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Module Overview / Notes (Optional)</label>
-                    <input type="text" name="notes" placeholder="Short description of topics covered in this module..."
-                           class="w-full px-3.5 py-2 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] font-bold text-xs text-brand-text">
+                    <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Module Subtitle / Overview (Optional)</label>
+                    <input type="text" name="notes" placeholder="Optional short overview shown under the module header..."
+                           class="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white font-medium text-xs text-slate-700 focus:outline-none focus:border-[#0066D6]">
                 </div>
                 <div class="flex justify-end gap-2">
                     <button type="button"
                             onclick="document.getElementById('new-module-group-form')?.classList.add('hidden')"
-                            class="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 font-black text-xs cursor-pointer">
+                            class="px-3.5 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-600 font-bold text-xs cursor-pointer">
                         Cancel
                     </button>
-                    <button type="submit" class="btn-tactile-primary text-xs py-2 px-5 cursor-pointer">
-                        ✅ Save Module Group
+                    <button type="submit" class="px-4 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-bold text-xs cursor-pointer">
+                        Create Module
                     </button>
                 </div>
             </form>
         @endif
+
+        <!-- General Section Items Body -->
+        <div id="section-body-general" class="module-section-body {{ $uncategorizedModules->count() > 0 ? '' : 'hidden' }} border-t border-slate-100 divide-y divide-slate-100">
+            @foreach($uncategorizedModules as $mod)
+                @php
+                    $itemExt = strtolower((string) ($mod->file_type ?: pathinfo((string) $mod->file_name, PATHINFO_EXTENSION)));
+                    $iconStyle = match (true) {
+                        in_array($itemExt, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true) => ['bg' => 'bg-sky-50 border-sky-200 text-[#0066D6]', 'type' => 'video'],
+                        in_array($itemExt, ['mp3', 'wav', 'm4a', 'flac', 'aac', 'wma', 'opus'], true) => ['bg' => 'bg-amber-50 border-amber-200 text-amber-600', 'type' => 'audio'],
+                        in_array($itemExt, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'], true) => ['bg' => 'bg-emerald-50 border-emerald-200 text-emerald-600', 'type' => 'image'],
+                        default => ['bg' => 'bg-cyan-50 border-cyan-200 text-cyan-700', 'type' => 'doc'],
+                    };
+                    $readUrl = route('modules.read', $mod->id);
+                    $downloadUrl = route('modules.download', $mod->id);
+                    $deleteModUrl = route('modules.destroy', $mod->id);
+                @endphp
+                <div class="px-5 sm:px-7 py-3.5 hover:bg-slate-50/80 flex items-center justify-between gap-4 transition">
+                    <div class="flex items-start gap-3.5 min-w-0">
+                        <div class="w-8 h-8 rounded-lg border {{ $iconStyle['bg'] }} flex items-center justify-center shrink-0 mt-0.5">
+                            @if($iconStyle['type'] === 'video')
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3V9z" fill="currentColor"/></svg>
+                            @elseif($iconStyle['type'] === 'audio')
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 010 7.07"/></svg>
+                            @elseif($iconStyle['type'] === 'image')
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                            @else
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                            @endif
+                        </div>
+
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-baseline gap-x-2">
+                                <a href="{{ $readUrl }}" class="font-semibold text-sm text-[#0066D6] hover:underline">
+                                    {{ $mod->title }}
+                                </a>
+                                <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wide">
+                                    {{ $itemExt ?: 'FILE' }}
+                                </span>
+                            </div>
+                            @if(!empty($mod->description))
+                                <p class="text-xs text-slate-500 mt-0.5">{{ $mod->description }}</p>
+                            @endif
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 shrink-0">
+                        <a href="{{ $readUrl }}" class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0066D6] font-bold text-xs">
+                            🤖 Ask AI
+                        </a>
+                        <a href="{{ $downloadUrl }}" title="Download" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-xs">
+                            ⬇️
+                        </a>
+                        @if($isTeacherOrAdmin)
+                            <form method="POST" action="{{ $deleteModUrl }}" onsubmit="return confirm('Delete this item?');">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" title="Delete" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs cursor-pointer">
+                                    ✕
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
     </div>
 
-    <!-- Individual Canvas Module Cards -->
+    <!-- Individual Module Cards (e.g., Module 0: COURSE INTRODUCTION, Module 1: Prelim) -->
     @foreach($moduleSections as $section)
         @php
             $updateSectionUrl = \Illuminate\Support\Facades\Route::has('module-sections.update')
@@ -721,42 +799,38 @@
                 : url("/module-sections/{$section->id}");
         @endphp
 
-        <div class="card-tactile bg-white border-3 border-[#B8E2F8] overflow-hidden p-0">
-            <!-- Module Group Header -->
-            <div class="p-4 bg-gradient-to-r from-[#EBF5FF] to-[#F4FBFF] border-b-2 border-[#B8E2F8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="space-y-1 min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="px-2.5 py-0.5 rounded-full bg-[#0066D6] text-white font-black text-[10px] uppercase tracking-wider">
-                            Module {{ $section->position }}
-                        </span>
-                        <h3 class="font-display text-lg font-bold text-brand-text truncate">
-                            {{ $section->title }}
-                        </h3>
-                        <span class="px-2 py-0.5 rounded-full bg-white border border-sky-200 text-[#0066D6] text-[10px] font-black">
-                            {{ $section->modules->count() }} {{ \Illuminate\Support\Str::plural('item', $section->modules->count()) }}
-                        </span>
-                    </div>
-                    @if(!empty($section->notes))
-                        <p class="text-xs font-bold text-slate-600">{{ $section->notes }}</p>
-                    @endif
-                </div>
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+            <!-- Accordion Header Row -->
+            <div class="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+                <button type="button" onclick="toggleModuleSection('{{ $section->id }}')"
+                        class="flex items-center gap-3.5 text-left cursor-pointer group min-w-0 flex-1">
+                    <span id="chevron-{{ $section->id }}"
+                          class="w-8 h-8 rounded-full border border-sky-200 bg-sky-50/80 group-hover:bg-sky-100 text-[#0066D6] flex items-center justify-center shrink-0 transition-transform duration-200 rotate-90">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                        </svg>
+                    </span>
+                    <h3 class="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
+                        Module {{ $section->position }}: {{ $section->title }}
+                    </h3>
+                </button>
 
                 @if($isTeacherOrAdmin)
-                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <div class="flex items-center gap-1.5 shrink-0">
                         <button type="button"
                                 onclick="document.getElementById('add-item-box-{{ $section->id }}')?.classList.toggle('hidden')"
-                                class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px] cursor-pointer">
-                            ➕ Add File / Media
+                                class="px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0066D6] font-bold text-xs cursor-pointer">
+                            + Add Content
                         </button>
                         <button type="button"
                                 onclick="document.getElementById('rename-section-box-{{ $section->id }}')?.classList.toggle('hidden')"
-                                class="px-3 py-1.5 rounded-xl bg-white hover:bg-sky-50 border border-[#B8E2F8] text-[#0D2B4E] font-black text-[11px] cursor-pointer">
-                            ✏️ Rename
+                                class="px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs cursor-pointer">
+                            Rename
                         </button>
-                        <form method="POST" action="{{ $destroySectionUrl }}" onsubmit="return confirm('Delete this module group? Files inside will move to Uncategorized Modules.');">
+                        <form method="POST" action="{{ $destroySectionUrl }}" onsubmit="return confirm('Delete this module group? Files inside will move to General.');">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-black text-[11px] cursor-pointer">
+                            <button type="submit" title="Delete Module" class="px-2.5 py-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 font-bold text-xs cursor-pointer">
                                 🗑️
                             </button>
                         </form>
@@ -766,32 +840,32 @@
 
             <!-- Inline Rename Module Number & Module Name Form (Teacher Only) -->
             @if($isTeacherOrAdmin)
-                <div id="rename-section-box-{{ $section->id }}" class="hidden p-4 bg-amber-50/70 border-b-2 border-amber-200">
+                <div id="rename-section-box-{{ $section->id }}" class="hidden px-5 py-3.5 bg-amber-50/70 border-t border-amber-200">
                     <form method="POST" action="{{ $updateSectionUrl }}" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                         @csrf
                         @method('PUT')
                         <div class="sm:col-span-2">
-                            <label class="block text-[10px] font-black uppercase text-amber-900 mb-1">Module #</label>
-                            <input type="number" name="position" min="1" max="999" value="{{ $section->position }}" required
-                                   class="w-full px-3 py-1.5 rounded-xl border-2 border-amber-300 bg-white font-black text-xs text-brand-text">
+                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Module #</label>
+                            <input type="number" name="position" min="0" max="999" value="{{ $section->position }}" required
+                                   class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white font-bold text-xs text-slate-800">
                         </div>
                         <div class="sm:col-span-5">
-                            <label class="block text-[10px] font-black uppercase text-amber-900 mb-1">Module Name</label>
+                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Module Name</label>
                             <input type="text" name="title" value="{{ $section->title }}" required
-                                   class="w-full px-3 py-1.5 rounded-xl border-2 border-amber-300 bg-white font-extrabold text-xs text-brand-text">
+                                   class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white font-bold text-xs text-slate-800">
                         </div>
                         <div class="sm:col-span-3">
-                            <label class="block text-[10px] font-black uppercase text-amber-900 mb-1">Notes (Optional)</label>
+                            <label class="block text-[10px] font-bold uppercase text-amber-900 mb-1">Subtitle / Notes</label>
                             <input type="text" name="notes" value="{{ $section->notes }}"
-                                   class="w-full px-3 py-1.5 rounded-xl border-2 border-amber-300 bg-white font-bold text-xs text-brand-text">
+                                   class="w-full px-3 py-1.5 rounded-lg border border-amber-300 bg-white font-medium text-xs text-slate-700">
                         </div>
                         <div class="sm:col-span-2 flex gap-1.5">
-                            <button type="submit" class="flex-1 py-1.5 px-3 rounded-xl bg-lime-500 hover:bg-lime-600 text-white font-black text-xs cursor-pointer">
+                            <button type="submit" class="flex-1 py-1.5 px-3 rounded-lg bg-[#0066D6] hover:bg-[#0052B4] text-white font-bold text-xs cursor-pointer">
                                 Save
                             </button>
                             <button type="button"
                                     onclick="document.getElementById('rename-section-box-{{ $section->id }}')?.classList.add('hidden')"
-                                    class="py-1.5 px-2.5 rounded-xl bg-white border border-slate-200 text-slate-600 font-black text-xs cursor-pointer">
+                                    class="py-1.5 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-600 font-bold text-xs cursor-pointer">
                                 ✕
                             </button>
                         </div>
@@ -799,7 +873,7 @@
                 </div>
 
                 <!-- Inline Add Content (PDF, TXT, Video, Audio, Picture) Form -->
-                <div id="add-item-box-{{ $section->id }}" class="hidden p-4 bg-[#F8FCFF] border-b-2 border-[#D4F1FC]">
+                <div id="add-item-box-{{ $section->id }}" class="hidden px-5 py-4 bg-slate-50 border-t border-slate-200">
                     <form method="POST" action="{{ $storeModuleAction }}" enctype="multipart/form-data" class="space-y-3">
                         @csrf
                         <input type="hidden" name="class_id" value="{{ $classroom->id }}">
@@ -807,171 +881,128 @@
 
                         <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
                             <div class="sm:col-span-5">
-                                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Content Title *</label>
-                                <input type="text" name="title" required placeholder="e.g. Week 1 Handout, Lecture Video, Audio Guide"
-                                       class="w-full px-3 py-2 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text">
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Item Title *</label>
+                                <input type="text" name="title" required placeholder="e.g. Video: Lesson 1 or Slides: Overview"
+                                       class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-bold text-xs text-slate-800">
                             </div>
                             <div class="sm:col-span-4">
-                                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">File (PDF, TXT, Video, Audio, Picture) *</label>
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">File (PDF, TXT, Video, Audio, Picture) *</label>
                                 <input type="file" name="file" required
                                        accept=".pdf,.txt,.md,.csv,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.mp4,.webm,.mov,.avi,.mkv,.mp3,.wav,.m4a,.ogg,.aac,.flac,.jpg,.jpeg,.png,.webp,.gif,.bmp"
-                                       class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-bold text-xs text-slate-600">
+                                       class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-medium text-xs text-slate-600">
                             </div>
                             <div class="sm:col-span-3">
-                                <label class="block text-[10px] font-black uppercase text-slate-500 mb-1">Short Note (Optional)</label>
-                                <input type="text" name="description" placeholder="Instructions for AI / students..."
-                                       class="w-full px-3 py-2 rounded-xl border-2 border-[#B8E2F8] bg-white font-bold text-xs text-brand-text">
+                                <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Details / Due Note (Optional)</label>
+                                <input type="text" name="description" placeholder="e.g. Read before quiz"
+                                       class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-medium text-xs text-slate-700">
                             </div>
                         </div>
 
                         <div class="flex justify-end gap-2">
                             <button type="button"
                                     onclick="document.getElementById('add-item-box-{{ $section->id }}')?.classList.add('hidden')"
-                                    class="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 font-black text-xs cursor-pointer">
+                                    class="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-600 font-bold text-xs cursor-pointer">
                                 Cancel
                             </button>
-                            <button type="submit" class="btn-tactile-primary text-xs py-1.5 px-4 cursor-pointer">
-                                ⬆️ Upload to Module {{ $section->position }}
+                            <button type="submit" class="px-4 py-1.5 rounded-lg bg-[#0066D6] hover:bg-[#0052B4] text-white font-bold text-xs cursor-pointer">
+                                Upload to Module {{ $section->position }}
                             </button>
                         </div>
                     </form>
                 </div>
             @endif
 
-            <!-- Module Items List -->
-            <div class="divide-y divide-slate-100">
-                @forelse($section->modules as $mod)
-                    @php
-                        $itemExt = strtolower((string) ($mod->file_type ?: pathinfo((string) $mod->file_name, PATHINFO_EXTENSION)));
-                        $itemBadge = match (true) {
-                            in_array($itemExt, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true) => ['icon' => '🎬', 'label' => 'VIDEO', 'bg' => 'bg-purple-100 text-purple-800'],
-                            in_array($itemExt, ['mp3', 'wav', 'm4a', 'flac', 'aac', 'wma', 'opus'], true) => ['icon' => '🎧', 'label' => 'AUDIO', 'bg' => 'bg-amber-100 text-amber-800'],
-                            in_array($itemExt, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'], true) => ['icon' => '🖼️', 'label' => 'PICTURE', 'bg' => 'bg-pink-100 text-pink-800'],
-                            in_array($itemExt, ['txt', 'md', 'csv', 'json'], true) => ['icon' => '📝', 'label' => strtoupper($itemExt), 'bg' => 'bg-emerald-100 text-emerald-800'],
-                            $itemExt === 'pdf' => ['icon' => '📕', 'label' => 'PDF', 'bg' => 'bg-rose-100 text-rose-800'],
-                            default => ['icon' => '📘', 'label' => strtoupper($itemExt ?: 'FILE'), 'bg' => 'bg-sky-100 text-sky-800'],
-                        };
-                        $readUrl = \Illuminate\Support\Facades\Route::has('modules.read')
-                            ? route('modules.read', $mod->id)
-                            : url("/modules/{$mod->id}/read");
-                        $downloadUrl = \Illuminate\Support\Facades\Route::has('modules.download')
-                            ? route('modules.download', $mod->id)
-                            : url("/modules/{$mod->id}/download");
-                        $deleteModUrl = \Illuminate\Support\Facades\Route::has('modules.destroy')
-                            ? route('modules.destroy', $mod->id)
-                            : url("/modules/{$mod->id}");
-                    @endphp
-                    <div class="p-3.5 sm:px-5 hover:bg-[#F8FCFF] flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition">
-                        <div class="flex items-start gap-3 min-w-0">
-                            <span class="w-9 h-9 rounded-xl {{ $itemBadge['bg'] }} flex items-center justify-center text-base shrink-0">
-                                {{ $itemBadge['icon'] }}
-                            </span>
-                            <div class="min-w-0">
-                                <a href="{{ $readUrl }}" class="font-black text-xs sm:text-sm text-brand-text hover:text-[#0066D6] block truncate">
-                                    {{ $mod->title }}
-                                </a>
-                                <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-400 mt-0.5">
-                                    <span class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-black text-[9px]">{{ $itemBadge['label'] }}</span>
-                                    <span class="truncate">{{ $mod->file_name }}</span>
-                                    <span>• {{ $mod->formatted_size }}</span>
+            <!-- Collapsible Module Body -->
+            <div id="section-body-{{ $section->id }}" class="module-section-body">
+                @if(!empty($section->notes))
+                    <div class="px-6 sm:px-8 py-2.5 bg-slate-50/50 border-t border-slate-100 text-xs font-medium text-slate-600">
+                        {{ $section->notes }}
+                    </div>
+                @endif
+
+                <div class="border-t border-slate-100 divide-y divide-slate-100">
+                    @forelse($section->modules as $mod)
+                        @php
+                            $itemExt = strtolower((string) ($mod->file_type ?: pathinfo((string) $mod->file_name, PATHINFO_EXTENSION)));
+                            $iconStyle = match (true) {
+                                in_array($itemExt, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true) => ['bg' => 'bg-sky-50 border-sky-200 text-[#0066D6]', 'type' => 'video'],
+                                in_array($itemExt, ['mp3', 'wav', 'm4a', 'flac', 'aac', 'wma', 'opus'], true) => ['bg' => 'bg-amber-50 border-amber-200 text-amber-600', 'type' => 'audio'],
+                                in_array($itemExt, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'], true) => ['bg' => 'bg-emerald-50 border-emerald-200 text-emerald-600', 'type' => 'image'],
+                                default => ['bg' => 'bg-cyan-50 border-cyan-200 text-cyan-700', 'type' => 'doc'],
+                            };
+                            $readUrl = \Illuminate\Support\Facades\Route::has('modules.read')
+                                ? route('modules.read', $mod->id)
+                                : url("/modules/{$mod->id}/read");
+                            $downloadUrl = \Illuminate\Support\Facades\Route::has('modules.download')
+                                ? route('modules.download', $mod->id)
+                                : url("/modules/{$mod->id}/download");
+                            $deleteModUrl = \Illuminate\Support\Facades\Route::has('modules.destroy')
+                                ? route('modules.destroy', $mod->id)
+                                : url("/modules/{$mod->id}");
+                        @endphp
+
+                        <div class="px-6 sm:px-9 py-3.5 hover:bg-slate-50/80 flex items-center justify-between gap-4 transition">
+                            <div class="flex items-start gap-3.5 min-w-0">
+                                <!-- Clean LMS Content-Type Icon Box -->
+                                <div class="w-8 h-8 rounded-lg border {{ $iconStyle['bg'] }} flex items-center justify-center shrink-0 mt-0.5">
+                                    @if($iconStyle['type'] === 'video')
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3V9z" fill="currentColor"/></svg>
+                                    @elseif($iconStyle['type'] === 'audio')
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 010 7.07"/></svg>
+                                    @elseif($iconStyle['type'] === 'image')
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                                    @else
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                                    @endif
                                 </div>
-                                @if(!empty($mod->description))
-                                    <p class="text-[11px] font-bold text-slate-500 mt-0.5">{{ $mod->description }}</p>
+
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-baseline gap-x-2">
+                                        <a href="{{ $readUrl }}" class="font-semibold text-sm text-[#0066D6] hover:underline">
+                                            {{ $mod->title }}
+                                        </a>
+                                        <span class="text-[11px] font-bold uppercase text-slate-500 tracking-wide">
+                                            {{ $itemExt ?: 'FILE' }}
+                                        </span>
+                                    </div>
+                                    @if(!empty($mod->description))
+                                        <p class="text-xs text-slate-500 mt-0.5">{{ $mod->description }}</p>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-2 shrink-0">
+                                <a href="{{ $readUrl }}"
+                                   class="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#0066D6] font-bold text-xs">
+                                    🤖 Ask AI
+                                </a>
+                                <a href="{{ $downloadUrl }}" title="Download {{ $mod->file_name }}"
+                                   class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 text-xs">
+                                    ⬇️
+                                </a>
+                                @if($isTeacherOrAdmin)
+                                    <form method="POST" action="{{ $deleteModUrl }}" onsubmit="return confirm('Delete this item from the module?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" title="Delete" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs cursor-pointer">
+                                            ✕
+                                        </button>
+                                    </form>
                                 @endif
                             </div>
                         </div>
-
-                        <div class="flex items-center gap-2 shrink-0">
-                            <a href="{{ $readUrl }}"
-                               class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px]">
-                                🤖 View &amp; Ask AI
-                            </a>
-                            <a href="{{ $downloadUrl }}"
-                               class="px-3 py-1.5 rounded-xl bg-lime-50 hover:bg-lime-100 border border-lime-300 text-lime-800 font-black text-[11px]">
-                                ⬇️ Download
-                            </a>
+                    @empty
+                        <div class="px-6 py-6 text-center text-xs text-slate-400">
+                            No content posted in <strong>Module {{ $section->position }}: {{ $section->title }}</strong> yet.
                             @if($isTeacherOrAdmin)
-                                <form method="POST" action="{{ $deleteModUrl }}" onsubmit="return confirm('Delete this file from the module?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" title="Delete File" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-black text-[11px] cursor-pointer">
-                                        ✕
-                                    </button>
-                                </form>
+                                Click <strong>+ Add Content</strong> above to upload PDFs, TXT, videos, audio, or pictures.
                             @endif
                         </div>
-                    </div>
-                @empty
-                    <div class="p-6 text-center text-xs font-bold text-slate-400">
-                        No files uploaded in <strong>Module {{ $section->position }}: {{ $section->title }}</strong> yet.
-                        @if($isTeacherOrAdmin)
-                            Click <strong>➕ Add File / Media</strong> above to upload PDFs, TXT, videos, audio, or pictures.
-                        @endif
-                    </div>
-                @endforelse
+                    @endforelse
+                </div>
             </div>
         </div>
     @endforeach
-
-    <!-- Uncategorized / General Modules Card (Existing or Ungrouped Files) -->
-    @if($uncategorizedModules->count() > 0 || ($moduleSections->count() === 0 && !$hasModuleSectionsTable))
-        <div class="card-tactile bg-white border-3 border-[#D4F1FC] overflow-hidden p-0">
-            <div class="p-4 bg-[#F8FCFF] border-b-2 border-[#D4F1FC] flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                    <span class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 font-black text-[10px] uppercase">General</span>
-                    <h3 class="font-display text-base font-bold text-brand-text">Uncategorized Lesson Files</h3>
-                </div>
-                <span class="text-xs font-black text-slate-400">{{ $uncategorizedModules->count() }} {{ \Illuminate\Support\Str::plural('item', $uncategorizedModules->count()) }}</span>
-            </div>
-
-            <div class="divide-y divide-slate-100">
-                @foreach($uncategorizedModules as $mod)
-                    @php
-                        $itemExt = strtolower((string) ($mod->file_type ?: pathinfo((string) $mod->file_name, PATHINFO_EXTENSION)));
-                        $readUrl = \Illuminate\Support\Facades\Route::has('modules.read')
-                            ? route('modules.read', $mod->id)
-                            : url("/modules/{$mod->id}/read");
-                        $downloadUrl = \Illuminate\Support\Facades\Route::has('modules.download')
-                            ? route('modules.download', $mod->id)
-                            : url("/modules/{$mod->id}/download");
-                        $deleteModUrl = \Illuminate\Support\Facades\Route::has('modules.destroy')
-                            ? route('modules.destroy', $mod->id)
-                            : url("/modules/{$mod->id}");
-                    @endphp
-                    <div class="p-3.5 sm:px-5 hover:bg-[#F8FCFF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <x-file-ext-badge :file="$mod->file_path" :name="$mod->file_name ?? ''" />
-                            <div class="min-w-0">
-                                <a href="{{ $readUrl }}" class="font-black text-xs sm:text-sm text-brand-text hover:text-[#0066D6] block truncate">
-                                    {{ $mod->title }}
-                                </a>
-                                <div class="text-[11px] font-bold text-slate-400 truncate">
-                                    {{ $mod->file_name }} • {{ $mod->formatted_size }}
-                                </div>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            <a href="{{ $readUrl }}" class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px]">
-                                🤖 View &amp; Ask AI
-                            </a>
-                            <a href="{{ $downloadUrl }}" class="px-3 py-1.5 rounded-xl bg-lime-50 hover:bg-lime-100 border border-lime-300 text-lime-800 font-black text-[11px]">
-                                ⬇️ Download
-                            </a>
-                            @if($isTeacherOrAdmin)
-                                <form method="POST" action="{{ $deleteModUrl }}" onsubmit="return confirm('Delete this file?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-black text-[11px] cursor-pointer">
-                                        ✕
-                                    </button>
-                                </form>
-                            @endif
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    @endif
 </div>
 
 <!-- TAB 3: QUIZZES TABLE -->
@@ -1239,6 +1270,40 @@
             infoPanel && infoPanel.classList.remove('hidden');
         } else {
             mainPanel && mainPanel.classList.remove('hidden');
+        }
+    }
+
+    function toggleModuleSection(id) {
+        const body = document.getElementById('section-body-' + id);
+        const chevron = document.getElementById('chevron-' + id);
+        if (!body) return;
+
+        const isHidden = body.classList.toggle('hidden');
+        if (chevron) {
+            chevron.classList.toggle('rotate-90', !isHidden);
+        }
+    }
+
+    function toggleAllModuleSections() {
+        const bodies = Array.from(document.querySelectorAll('.module-section-body'));
+        const btn = document.getElementById('toggle-all-modules-btn');
+        if (!bodies.length) return;
+
+        const anyVisible = bodies.some(b => !b.classList.contains('hidden'));
+        bodies.forEach(body => {
+            const id = body.id.replace('section-body-', '');
+            const chevron = document.getElementById('chevron-' + id);
+            if (anyVisible) {
+                body.classList.add('hidden');
+                chevron && chevron.classList.remove('rotate-90');
+            } else {
+                body.classList.remove('hidden');
+                chevron && chevron.classList.add('rotate-90');
+            }
+        });
+
+        if (btn) {
+            btn.textContent = anyVisible ? 'Expand all' : 'Collapse all';
         }
     }
 
