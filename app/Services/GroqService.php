@@ -483,27 +483,90 @@ class GroqService
         });
     }
 
-    public function askQuestionAboutPdf(
-        string $pdfFilePath,
+    protected function cachedMediaTranscript(string $filePath, string $originalFilename): string
+    {
+        if (empty($filePath) || !file_exists($filePath)) {
+            return '';
+        }
+
+        $key = 'media_transcript_' . md5($filePath . '|' . filesize($filePath) . '|' . filemtime($filePath));
+
+        return Cache::remember($key, now()->addHours(6), function () use ($filePath, $originalFilename) {
+            return $this->transcribeAudioOrVideo($filePath, $originalFilename);
+        });
+    }
+
+    /**
+     * Multi-modal study chat: reads PDF, TXT, Word/Slides/Sheets, transcribes Audio/Video,
+     * and inspects Pictures via Groq Vision so students can ask questions about any file.
+     */
+    public function askQuestionAboutFile(
+        string $filePath,
+        string $originalFilename,
         string $moduleTitle,
         string $userPrompt,
-        array $history = []
+        array $history = [],
+        string $moduleDescription = ''
     ): string {
         if (empty($this->apiKey)) {
             throw new Exception("GROQ_API_KEY is missing in your .env file.");
         }
 
-        $documentText = mb_substr($this->cachedPdfText($pdfFilePath), 0, 8000);
+        $ext = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION) ?: pathinfo($filePath, PATHINFO_EXTENSION));
+        $detectedMime = function_exists('finfo_open') && file_exists($filePath)
+            ? (string) @mime_content_type($filePath)
+            : '';
+
+        // 1. Pictures / Diagrams / Photos -> Groq Vision Model
+        $imageExts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff', 'ico', 'avif', 'heic'];
+        if (
+            in_array($ext, $imageExts, true) ||
+            (str_starts_with($detectedMime, 'image/') && $ext !== 'svg')
+        ) {
+            return $this->askQuestionAboutImage($filePath, $ext, $moduleTitle, $userPrompt, $history, $moduleDescription);
+        }
+
+        // 2. Audio & Video -> Whisper Speech-to-Text Transcript
+        $mediaExts = ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'mp4', 'webm', 'mpeg', 'mpga', 'mov', 'avi', 'mkv', 'aac', 'wma', 'opus', '3gp'];
+        $sourceLabel = 'document';
+        $extractedText = '';
+
+        if (
+            in_array($ext, $mediaExts, true) ||
+            str_starts_with($detectedMime, 'audio/') ||
+            str_starts_with($detectedMime, 'video/')
+        ) {
+            $sourceLabel = str_starts_with($detectedMime, 'audio/') || in_array($ext, ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac', 'wma', 'opus'], true)
+                ? 'audio recording'
+                : 'video lesson';
+            $extractedText = $this->cachedMediaTranscript($filePath, $originalFilename);
+        } else {
+            // 3. PDF, TXT, DOCX, PPTX, XLSX, ODT, RTF, etc.
+            $extractedText = match ($ext) {
+                'pdf'               => $this->cachedPdfText($filePath),
+                'docx'              => $this->extractTextFromDocx($filePath),
+                'pptx'              => $this->extractTextFromPptx($filePath),
+                'xlsx'              => $this->extractTextFromXlsx($filePath),
+                'odt', 'odp', 'ods' => $this->extractTextFromOpenDocument($filePath),
+                'rtf'               => $this->extractTextFromRtf($filePath),
+                default             => $this->extractTextFromGenericFile($filePath),
+            };
+        }
+
+        $contentSnippet = mb_substr(trim($extractedText), 0, 10000);
+        $notesBlock = trim($moduleDescription) !== ''
+            ? "\nTeacher Notes / Description: " . trim($moduleDescription)
+            : '';
 
         $system = "You are BrainBalance AI, a friendly elementary school tutor.\n" .
-                  "The student is reading a study module titled '{$moduleTitle}'.\n" .
-                  "Answer using the module content below whenever it is relevant, and say so if the answer is not in the module. " .
-                  "Keep explanations simple, clear and encouraging for young learners.";
+                  "The student is studying a {$sourceLabel} titled '{$moduleTitle}' ({$originalFilename}).{$notesBlock}\n" .
+                  "Answer using the module content below whenever it is relevant, and say so kindly if something is not mentioned in the lesson. " .
+                  "Keep explanations simple, clear, and encouraging for young learners.";
 
-        if ($documentText !== '') {
-            $system .= "\n\n--- MODULE CONTENT START ---\n{$documentText}\n--- MODULE CONTENT END ---";
+        if ($contentSnippet !== '') {
+            $system .= "\n\n--- MODULE CONTENT START ---\n{$contentSnippet}\n--- MODULE CONTENT END ---";
         } else {
-            $system .= "\n\n(No readable text could be extracted from this file, so answer from general knowledge and tell the student you could not read the document.)";
+            $system .= "\n\n(No spoken dialogue or selectable text could be extracted from this {$sourceLabel}, so answer helpfully from the lesson title/notes and general knowledge, and mention that the file had no readable text or speech.)";
         }
 
         $messages = [['role' => 'system', 'content' => $system]];
@@ -514,7 +577,7 @@ class GroqService
 
         $activeModel = $this->resolveModel();
 
-        $response = $this->client()->timeout(25)->post($this->apiUrl, [
+        $response = $this->client()->timeout(30)->post($this->apiUrl, [
             'model'       => $activeModel,
             'messages'    => $messages,
             'temperature' => 0.4,
@@ -527,6 +590,73 @@ class GroqService
         }
 
         return $response->json('choices.0.message.content') ?? "I reviewed your question, but couldn't generate a response.";
+    }
+
+    protected function askQuestionAboutImage(
+        string $imagePath,
+        string $ext,
+        string $moduleTitle,
+        string $userPrompt,
+        array $history = [],
+        string $moduleDescription = ''
+    ): string {
+        $base64Url = $this->prepareImageBase64Url($imagePath, $ext);
+        $visionModels = $this->resolveVisionModels();
+
+        $notesBlock = trim($moduleDescription) !== ''
+            ? " Teacher notes: " . trim($moduleDescription)
+            : '';
+
+        $systemPrompt = "You are BrainBalance AI, a friendly elementary school tutor. " .
+                        "The student is viewing a lesson picture/diagram titled '{$moduleTitle}'.{$notesBlock} " .
+                        "Inspect all text, numbers, labels, and illustrations in the image to answer the student's question simply and clearly.";
+
+        $messages = [
+            ['role' => 'system', 'content' => $systemPrompt],
+        ];
+        foreach ($history as $turn) {
+            $messages[] = ['role' => $turn['role'], 'content' => $turn['content']];
+        }
+        $messages[] = [
+            'role'    => 'user',
+            'content' => [
+                ['type' => 'text', 'text' => $userPrompt],
+                ['type' => 'image_url', 'image_url' => ['url' => $base64Url]],
+            ],
+        ];
+
+        $lastError = 'No Groq vision model was available.';
+
+        foreach ($visionModels as $visionModel) {
+            $response = $this->client()->timeout(45)->post($this->apiUrl, [
+                'model'       => $visionModel,
+                'messages'    => $messages,
+                'temperature' => 0.3,
+            ]);
+
+            if ($response->successful()) {
+                return $response->json('choices.0.message.content') ?? "I looked at the image, but couldn't generate a response.";
+            }
+
+            $errorMsg = $response->json()['error']['message'] ?? $response->body();
+            Log::warning("Groq Vision Chat Failed ({$response->status()}) [Model: {$visionModel}]: {$errorMsg}");
+            $lastError = "Groq Vision Error ({$response->status()}) [{$visionModel}]: {$errorMsg}";
+
+            if (in_array($response->status(), [401, 403, 413], true)) {
+                break;
+            }
+        }
+
+        throw new Exception($lastError);
+    }
+
+    public function askQuestionAboutPdf(
+        string $pdfFilePath,
+        string $moduleTitle,
+        string $userPrompt,
+        array $history = []
+    ): string {
+        return $this->askQuestionAboutFile($pdfFilePath, basename($pdfFilePath), $moduleTitle, $userPrompt, $history);
     }
 
     public function generateQuizFromFile(
@@ -574,7 +704,7 @@ class GroqService
             str_starts_with($detectedMime, 'audio/') ||
             str_starts_with($detectedMime, 'video/')
         ) {
-            $transcript = $this->transcribeAudioOrVideo($filePath, $originalFilename);
+            $transcript = $this->cachedMediaTranscript($filePath, $originalFilename);
             if (empty($transcript) || mb_strlen($transcript) < 15) {
                 throw new Exception('No clear spoken words could be transcribed from the uploaded audio/video file.');
             }

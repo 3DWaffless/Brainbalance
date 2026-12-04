@@ -4,12 +4,45 @@
 @section('title', $module->title . ' - Study Reader')
 
 @section('content')
+@php
+    $ext = strtolower((string) ($module->file_type ?: pathinfo((string) $module->file_name, PATHINFO_EXTENSION)));
+    $mediaCategory = match (true) {
+        in_array($ext, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true) => 'video',
+        in_array($ext, ['mp3', 'wav', 'm4a', 'flac', 'aac', 'wma', 'opus'], true) => 'audio',
+        in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'], true) => 'image',
+        in_array($ext, ['txt', 'md', 'csv', 'json', 'log'], true) => 'text',
+        $ext === 'pdf' => 'pdf',
+        default => 'document',
+    };
+
+    $paneBadge = match ($mediaCategory) {
+        'video'    => '🎬 Video Player',
+        'audio'    => '🎧 Audio Player',
+        'image'    => '🖼️ Picture Viewer',
+        'text'     => '📝 Text Reader',
+        'pdf'      => '📕 PDF Reader',
+        default    => '📘 Document Viewer',
+    };
+
+    $aiIntroVerb = match ($mediaCategory) {
+        'video' => 'watched and listened to',
+        'audio' => 'listened to',
+        'image' => 'looked at',
+        default => 'read',
+    };
+
+    $siblings = isset($siblingModules) ? $siblingModules : collect();
+    $currentIndex = $siblings->search(fn ($item) => (int) $item->id === (int) $module->id);
+    $prevModule = ($currentIndex !== false && $currentIndex > 0) ? $siblings[$currentIndex - 1] : null;
+    $nextModule = ($currentIndex !== false && $currentIndex < ($siblings->count() - 1)) ? $siblings[$currentIndex + 1] : null;
+@endphp
+
 <style>
     .reader-grid {
         display: grid;
         grid-template-columns: minmax(340px, 1fr) minmax(360px, 1fr);
         gap: 18px;
-        height: calc(100vh - 185px);
+        height: calc(100vh - 205px);
         min-height: 520px;
     }
     .reader-pane {
@@ -138,43 +171,139 @@
 </style>
 
 <!-- Header Bar -->
-<div class="card-tactile mb-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-    <div>
-        <a href="{{ route('subjects.show', $module->class_id) }}" class="btn-tactile-ghost text-xs py-1.5 px-3 mb-2">
-            &larr; Back to Class
-        </a>
-        <h1 class="font-display text-xl sm:text-2xl font-bold text-brand-text">📖 {{ $module->title }}</h1>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-        @if(Auth::check() && (Auth::user()->isTeacher() || Auth::user()->role === 'admin'))
-            <a href="{{ route('quiz.create', ['module_id' => $module->id]) }}" class="btn-tactile-teal text-xs py-2.5 px-4">
-                ⚡ Generate Quiz
+<div class="card-tactile mb-4 space-y-3">
+    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
+            <div class="flex flex-wrap items-center gap-2 mb-2">
+                <a href="{{ route('subjects.show', ['classroom' => $module->class_id, 'tab' => 'modules']) }}" class="btn-tactile-ghost text-xs py-1.5 px-3">
+                    &larr; Back to Modules
+                </a>
+                @if(isset($section) && $section)
+                    <span class="px-3 py-1 rounded-full bg-sky-100 border border-sky-300 text-[#0066D6] font-black text-[11px]">
+                        📚 Module {{ $section->position }}: {{ $section->title }}
+                    </span>
+                @endif
+            </div>
+            <h1 class="font-display text-xl sm:text-2xl font-bold text-brand-text">📖 {{ $module->title }}</h1>
+            @if(!empty($module->description))
+                <p class="text-xs font-bold text-slate-500 mt-1">{{ $module->description }}</p>
+            @endif
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @if(Auth::check() && (Auth::user()->isTeacher() || Auth::user()->role === 'admin'))
+                <a href="{{ route('quiz.create', ['module_id' => $module->id]) }}" class="btn-tactile-teal text-xs py-2.5 px-4">
+                    ⚡ Generate Quiz
+                </a>
+            @endif
+            <a href="{{ route('modules.download', $module->id) }}" class="btn-tactile-primary text-xs py-2.5 px-4">
+                ⬇️ Download {{ strtoupper($ext ?: 'File') }}
             </a>
-        @endif
-        <a href="{{ route('modules.download', $module->id) }}" class="btn-tactile-primary text-xs py-2.5 px-4">
-            ⬇️ Download PDF
-        </a>
+        </div>
     </div>
+
+    <!-- Canvas Module Sibling Switcher -->
+    @if($siblings->count() > 1)
+        <div class="pt-2.5 border-t-2 border-dashed border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[11px] font-black uppercase text-slate-400 mr-1">Module Items:</span>
+                @foreach($siblings as $item)
+                    @php
+                        $isCurrent = (int) $item->id === (int) $module->id;
+                    @endphp
+                    <a href="{{ route('modules.read', $item->id) }}"
+                       class="px-3 py-1 rounded-full text-xs font-black transition {{ $isCurrent ? 'bg-[#0066D6] text-white' : 'bg-[#F2FAFF] text-[#3E5A7A] hover:bg-[#E0F2FE] border border-[#B8E2F8]' }}">
+                        {{ $loop->iteration }}. {{ $item->title }}
+                    </a>
+                @endforeach
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                @if($prevModule)
+                    <a href="{{ route('modules.read', $prevModule->id) }}" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700">
+                        &larr; Prev
+                    </a>
+                @endif
+                @if($nextModule)
+                    <a href="{{ route('modules.read', $nextModule->id) }}" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700">
+                        Next &rarr;
+                    </a>
+                @endif
+            </div>
+        </div>
+    @endif
 </div>
 
 <div class="reader-grid">
-    <!-- LEFT: Mini PDF Viewer -->
+    <!-- LEFT: Adaptive Multi-Format Content Viewer -->
     <div class="reader-pane">
         <div class="pane-header">
-            <span>📄 Lesson Viewer — {{ $module->file_name }}</span>
+            <span class="truncate">{{ $paneBadge }} — {{ $module->file_name }}</span>
+            <span class="px-2 py-0.5 rounded-full bg-white border border-sky-200 text-[10px] font-black text-[#0066D6] uppercase shrink-0">
+                {{ $ext ?: 'FILE' }}
+            </span>
         </div>
-        <iframe class="doc-frame" src="{{ route('modules.view', $module->id) }}#toolbar=1&navpanes=0" title="{{ $module->title }}"></iframe>
+
+        @if($mediaCategory === 'video')
+            <div class="flex-1 bg-slate-950 flex items-center justify-center p-2 min-h-0">
+                <video controls playsinline preload="metadata" class="w-full h-full max-h-full rounded-xl">
+                    <source src="{{ route('modules.view', $module->id) }}">
+                    Your browser does not support video playback.
+                </video>
+            </div>
+        @elseif($mediaCategory === 'audio')
+            <div class="flex-1 bg-gradient-to-b from-[#F2FAFF] to-white flex flex-col items-center justify-center p-6 text-center gap-4">
+                <div class="w-20 h-20 rounded-3xl bg-sky-100 border-3 border-[#B8E2F8] flex items-center justify-center text-4xl shadow-xs">
+                    🎧
+                </div>
+                <div>
+                    <h2 class="font-display text-lg font-bold text-brand-text">{{ $module->title }}</h2>
+                    <p class="text-xs font-bold text-slate-500 mt-0.5">{{ $module->file_name }} • {{ $module->formatted_size }}</p>
+                </div>
+                <audio controls preload="metadata" class="w-full max-w-md">
+                    <source src="{{ route('modules.view', $module->id) }}">
+                    Your browser does not support audio playback.
+                </audio>
+                <p class="text-[11px] font-extrabold text-[#0066D6] max-w-sm">
+                    💡 BrainBalance AI has listened to this audio lesson—ask any question on the right!
+                </p>
+            </div>
+        @elseif($mediaCategory === 'image')
+            <div class="flex-1 bg-slate-100 overflow-auto flex items-center justify-center p-4 min-h-0">
+                <img src="{{ route('modules.view', $module->id) }}"
+                     alt="{{ $module->title }}"
+                     class="max-w-full max-h-full object-contain rounded-xl shadow-sm bg-white">
+            </div>
+        @elseif(in_array($mediaCategory, ['pdf', 'text'], true))
+            <iframe class="doc-frame" src="{{ route('modules.view', $module->id) }}#toolbar=1&navpanes=0" title="{{ $module->title }}"></iframe>
+        @else
+            <div class="flex-1 bg-gradient-to-b from-[#F2FAFF] to-white flex flex-col items-center justify-center p-6 text-center gap-4">
+                <div class="w-20 h-20 rounded-3xl bg-sky-100 border-3 border-[#B8E2F8] flex items-center justify-center text-4xl">
+                    📘
+                </div>
+                <div>
+                    <h2 class="font-display text-lg font-bold text-brand-text">{{ $module->title }}</h2>
+                    <p class="text-xs font-bold text-slate-500 mt-0.5">{{ $module->file_name }} • {{ $module->formatted_size }}</p>
+                </div>
+                <p class="text-xs font-extrabold text-slate-600 max-w-sm">
+                    BrainBalance AI has read the contents of this document. You can ask questions on the right or download the file to open it on your device.
+                </p>
+                <a href="{{ route('modules.download', $module->id) }}" class="btn-tactile-primary text-xs py-2.5 px-5">
+                    ⬇️ Download {{ strtoupper($ext ?: 'Document') }}
+                </a>
+            </div>
+        @endif
     </div>
 
     <!-- RIGHT: AI Assistant -->
     <div class="reader-pane ai">
         <div class="pane-header">
             <span>🤖 BrainBalance AI Study Buddy</span>
-            <span class="px-2.5 py-0.5 rounded-full bg-white border border-sky-200 text-[10px] font-black text-brand-coral">Groq AI</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-white border border-sky-200 text-[10px] font-black text-brand-coral">Multi-Modal AI</span>
         </div>
         <div id="ai-chat-box">
             <div class="msg bot">
-                👋 Hi! I'm your BrainBalance Study Buddy. I've read <strong>{{ $module->title }}</strong>. Ask me anything about this lesson!
+                👋 Hi! I'm your BrainBalance Study Buddy. I've {{ $aiIntroVerb }} <strong>{{ $module->title }}</strong>. Ask me anything about this lesson!
             </div>
         </div>
         <div class="suggestions" id="ai-suggestions">
@@ -184,7 +313,7 @@
             <button type="button" onclick="useSuggestion(this)">🧒 Explain it simply</button>
         </div>
         <form class="chat-form" onsubmit="sendAiMessage(event)">
-            <input type="text" id="ai-user-input" class="chat-input" placeholder="Ask a question about this lesson..." autocomplete="off" required>
+            <input type="text" id="ai-user-input" class="chat-input" placeholder="Ask a question about this content..." autocomplete="off" required>
             <button type="submit" id="ai-send-btn" class="btn-tactile-primary px-4 py-2 text-xs shrink-0">Send 🚀</button>
         </form>
     </div>

@@ -87,18 +87,26 @@ class ModuleController extends Controller
     {
         return match (strtolower($ext)) {
             'pdf'         => 'application/pdf',
+            'txt', 'md', 'log' => 'text/plain; charset=utf-8',
+            'csv'         => 'text/csv; charset=utf-8',
+            'json'        => 'application/json; charset=utf-8',
             'png'         => 'image/png',
             'jpg', 'jpeg' => 'image/jpeg',
             'gif'         => 'image/gif',
             'webp'        => 'image/webp',
             'svg'         => 'image/svg+xml',
+            'bmp'         => 'image/bmp',
             'mp3'         => 'audio/mpeg',
             'wav'         => 'audio/wav',
             'm4a'         => 'audio/mp4',
             'ogg'         => 'audio/ogg',
+            'aac'         => 'audio/aac',
+            'flac'        => 'audio/flac',
             'mp4'         => 'video/mp4',
             'webm'        => 'video/webm',
             'mov'         => 'video/quicktime',
+            'avi'         => 'video/x-msvideo',
+            'mkv'         => 'video/x-matroska',
             default       => 'application/octet-stream',
         };
     }
@@ -172,11 +180,14 @@ class ModuleController extends Controller
         $this->authorizeClassroomOwner($classroom);
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'notes' => 'nullable|string|max:10000',
+            'title'    => 'required|string|max:255',
+            'position' => 'nullable|integer|min:1|max:999',
+            'notes'    => 'nullable|string|max:10000',
         ]);
 
-        $nextPos = (int) ModuleSection::where('class_id', $classroom->id)->max('position') + 1;
+        $nextPos = isset($validated['position']) && $validated['position'] !== null
+            ? (int) $validated['position']
+            : ((int) ModuleSection::where('class_id', $classroom->id)->max('position') + 1);
 
         ModuleSection::create([
             'class_id'   => $classroom->id,
@@ -186,7 +197,9 @@ class ModuleController extends Controller
             'position'   => $nextPos,
         ]);
 
-        return back()->with('success', 'Module section created! You can now add notes and files to it.');
+        return redirect()
+            ->route('subjects.show', ['classroom' => $classroom->id, 'tab' => 'modules'])
+            ->with('success', 'Module group created! You can now add files, videos, audio, or pictures inside it.');
     }
 
     public function updateSection(Request $request, ModuleSection $section)
@@ -195,16 +208,25 @@ class ModuleController extends Controller
         $this->authorizeClassroomOwner($classroom);
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'notes' => 'nullable|string|max:10000',
+            'title'    => 'required|string|max:255',
+            'position' => 'nullable|integer|min:1|max:999',
+            'notes'    => 'nullable|string|max:10000',
         ]);
 
-        $section->update([
+        $updateData = [
             'title' => trim($validated['title']),
             'notes' => filled($validated['notes'] ?? null) ? trim($validated['notes']) : null,
-        ]);
+        ];
 
-        return back()->with('success', 'Module notes and title updated!');
+        if (isset($validated['position']) && $validated['position'] !== null) {
+            $updateData['position'] = (int) $validated['position'];
+        }
+
+        $section->update($updateData);
+
+        return redirect()
+            ->route('subjects.show', ['classroom' => $classroom->id, 'tab' => 'modules'])
+            ->with('success', 'Module number and name updated!');
     }
 
     public function destroySection(ModuleSection $section)
@@ -214,7 +236,9 @@ class ModuleController extends Controller
 
         $section->delete();
 
-        return back()->with('success', 'Module section removed. Any files or posts inside were moved to the General Stream.');
+        return redirect()
+            ->route('subjects.show', ['classroom' => $classroom->id, 'tab' => 'modules'])
+            ->with('success', 'Module group removed. Any files inside were moved to Uncategorized Modules.');
     }
 
     public function store(Request $request)
@@ -273,7 +297,9 @@ class ModuleController extends Controller
 
         Module::create($attributes);
 
-        return back()->with('success', 'Module file uploaded successfully!');
+        return redirect()
+            ->route('subjects.show', ['classroom' => $request->class_id, 'tab' => 'modules'])
+            ->with('success', 'Content uploaded to module successfully!');
     }
 
     public function read(Module $module)
@@ -281,7 +307,23 @@ class ModuleController extends Controller
         $this->authorizeModuleAccess($module);
         $this->recordStudentModuleAccess($module, 'Opened Module Lesson');
 
-        return view('modules.read', compact('module'));
+        $section = null;
+        if (!empty($module->module_section_id) && Schema::hasTable('module_sections')) {
+            $section = ModuleSection::find($module->module_section_id);
+        }
+
+        $siblingModules = Module::where('class_id', $module->class_id)
+            ->when(
+                Schema::hasColumn('modules', 'module_section_id'),
+                fn ($q) => $section
+                    ? $q->where('module_section_id', $section->id)
+                    : $q->whereNull('module_section_id')
+            )
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        return view('modules.read', compact('module', 'section', 'siblingModules'));
     }
 
     protected function authorizeModuleAccess(Module $module): void
@@ -349,6 +391,7 @@ class ModuleController extends Controller
             abort_unless($user->ownedClasses->contains($module->class_id), 403);
         }
 
+        $classId = $module->class_id;
         $disk = $this->resolveDiskForPath($module->file_path);
         if ($disk) {
             Storage::disk($disk)->delete($module->file_path);
@@ -356,7 +399,9 @@ class ModuleController extends Controller
 
         $module->delete();
 
-        return back()->with('success', 'Module deleted successfully!');
+        return redirect()
+            ->route('subjects.show', ['classroom' => $classId, 'tab' => 'modules'])
+            ->with('success', 'Module item deleted successfully!');
     }
 
     public function aiChat(Request $request, Module $module)
@@ -394,10 +439,12 @@ class ModuleController extends Controller
                 return response()->json(['reply' => '⚠️ File not found on storage server.'], 200);
             }
 
+            $ext = strtolower($module->file_type ?: pathinfo((string) $module->file_name, PATHINFO_EXTENSION) ?: 'pdf');
+            $originalFilename = $module->file_name ?: ($module->title . '.' . $ext);
+
             if ($disk === 'public') {
                 $fullPath = Storage::disk('public')->path($module->file_path);
             } else {
-                $ext = strtolower($module->file_type ?: pathinfo((string) $module->file_name, PATHINFO_EXTENSION) ?: 'pdf');
                 $tempBase = tempnam(sys_get_temp_dir(), 'bb_mod_');
                 $tempFile = $tempBase . '.' . $ext;
                 @unlink($tempBase);
@@ -417,11 +464,13 @@ class ModuleController extends Controller
                 ->values()
                 ->all();
 
-            $reply = $this->ai->askQuestionAboutPdf(
+            $reply = $this->ai->askQuestionAboutFile(
                 $fullPath,
+                $originalFilename,
                 $module->title,
                 $userPrompt,
-                $history
+                $history,
+                (string) ($module->description ?? '')
             );
 
             return response()->json(['reply' => $reply]);
