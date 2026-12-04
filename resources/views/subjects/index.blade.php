@@ -35,7 +35,32 @@
 </div>
 
 @if(isset($classes) && $classes->count() > 0)
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+    <!-- ORDERLY SEARCH & SUBJECT FILTER TOOLBAR -->
+    <div class="card-tactile bg-white mb-5 py-3.5 px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5" id="subject-filter-pills">
+            <button type="button" data-subj="all" onclick="filterClassesBySubject('all', this)"
+                    class="subj-pill px-3.5 py-1.5 rounded-xl bg-[#0066D6] text-white font-black text-xs cursor-pointer">
+                All ({{ $classes->count() }})
+            </button>
+            <button type="button" data-subj="math" onclick="filterClassesBySubject('math', this)"
+                    class="subj-pill px-3.5 py-1.5 rounded-xl bg-[#F2FAFF] text-[#3E5A7A] border border-[#B8E2F8] font-black text-xs cursor-pointer">
+                🔢 Math
+            </button>
+            <button type="button" data-subj="english" onclick="filterClassesBySubject('english', this)"
+                    class="subj-pill px-3.5 py-1.5 rounded-xl bg-[#F2FAFF] text-[#3E5A7A] border border-[#B8E2F8] font-black text-xs cursor-pointer">
+                📖 English
+            </button>
+        </div>
+
+        <div class="relative w-full sm:w-64">
+            <input type="text" id="class-search-input" oninput="filterClassesBySearch(this.value)"
+                   placeholder="Search class, section, code..."
+                   class="w-full pl-3.5 pr-8 py-2 rounded-xl border-2 border-[#B8E2F8] bg-[#F2FAFF] focus:bg-white focus:border-[#0066D6] font-bold text-xs text-brand-text outline-none">
+            <span class="absolute right-2.5 top-2 text-xs text-slate-400">🔍</span>
+        </div>
+    </div>
+
+    <div id="classes-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
         @foreach($classes as $class)
             @php
                 $subjText = strtolower(($class->subject ?? '') . ' ' . ($class->name ?? ''));
@@ -140,4 +165,31 @@
         </a>
     </div>
 @endif
+    <script>
+        let activeSubjFilter = 'all';
+        let activeSearchTerm = '';
+
+        function applyClassCardFilters() {
+            document.querySelectorAll('#classes-cards-grid > a').forEach(card => {
+                const txt = card.innerText.toLowerCase();
+                const matchSubj = activeSubjFilter === 'all' || txt.includes(activeSubjFilter);
+                const matchSearch = !activeSearchTerm || txt.includes(activeSearchTerm);
+                card.style.display = (matchSubj && matchSearch) ? '' : 'none';
+            });
+        }
+
+        function filterClassesBySubject(subj, btn) {
+            activeSubjFilter = subj;
+            document.querySelectorAll('.subj-pill').forEach(p => {
+                p.className = 'subj-pill px-3.5 py-1.5 rounded-xl bg-[#F2FAFF] text-[#3E5A7A] border border-[#B8E2F8] font-black text-xs cursor-pointer';
+            });
+            btn.className = 'subj-pill px-3.5 py-1.5 rounded-xl bg-[#0066D6] text-white font-black text-xs cursor-pointer';
+            applyClassCardFilters();
+        }
+
+        function filterClassesBySearch(val) {
+            activeSearchTerm = (val || '').trim().toLowerCase();
+            applyClassCardFilters();
+        }
+    </script>
 @endsection

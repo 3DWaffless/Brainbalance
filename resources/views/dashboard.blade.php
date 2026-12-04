@@ -7,28 +7,208 @@
 <div class="flex flex-col gap-6 sm:gap-8 w-full">
 
     @if(Auth::user()->isTeacher())
-        @php
-            $teacherClasses = $ownedClasses ?? Auth::user()->ownedClasses ?? collect();
-            $hasTeacherClasses = ($activeClassesCount ?? $teacherClasses->count()) > 0;
-        @endphp
+    @php
+        $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
+    @endphp
 
-        <!-- TEACHER WORKSPACE HEADER -->
-        <div class="card-tactile flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white w-full">
+    <!-- TEACHER COMPACT HEADER BANNER -->
+    <div class="card-tactile mb-6 bg-white border-4 border-[#B8E2F8]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
-                <h1 class="text-xl sm:text-2xl md:text-3xl font-black text-brand-text flex items-center gap-2">
-                    Teacher Workspace
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#E0F7FC] border border-[#38BDF8] text-[#0066D6] font-black text-[11px] uppercase tracking-wider mb-1.5">
+                    <span>🧑‍🏫 Teacher Workspace</span>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-brand-text leading-tight">
+                    Welcome back, {{ Auth::user()->first_name }}!
                 </h1>
-                <p class="text-xs sm:text-sm font-extrabold text-gray-400 mt-1">
-                    Create classes, Formulate quizzes, and track student progress.
+                <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+                    Manage your classes, review pending section requests, and monitor quizzes from one orderly hub.
                 </p>
             </div>
 
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
-                @if($hasTeacherClasses)
-                    <a href="{{ route('quiz.create') }}" class="btn-tactile-teal text-xs py-2.5 px-4">
-                        Create Quiz
-                    </a>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                        class="btn-tactile-primary text-xs sm:text-sm py-2.5 px-4 cursor-pointer">
+                    ➕ Create Class
+                </button>
+                <a href="{{ route('subjects.index') }}" class="btn-tactile-ghost text-xs sm:text-sm py-2.5 px-4">
+                    📚 All Classes
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3-CARD KPI SUMMARY STRIP -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-300 flex items-center justify-center text-2xl shrink-0">🏫</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Active Classes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $activeClassesCount ?? $ownedClasses->count() }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-lime-100 border-2 border-lime-300 flex items-center justify-center text-2xl shrink-0">👥</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Enrolled Learners</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $totalStudentsCount ?? 0 }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">🧩</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Published Quizzes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $publishedQuizzesCount ?? 0 }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN 2-ZONE WORKSPACE (CLASSES GRID + RIGHT CONTEXT RAIL) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT 8 COLS: MY CLASSES -->
+        <div class="lg:col-span-8 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
+                    <span>🏫 My Classes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-xs font-black">{{ $ownedClasses->count() }}</span>
+                </h2>
+                <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                    View Directory &rarr;
+                </a>
+            </div>
+
+            @if($ownedClasses->count() > 0)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ownedClasses as $class)
+                        @php
+                            $subj = strtolower((string) ($class->subject ?? ''));
+                            $isMath = str_contains($subj, 'math');
+                            $isEng  = str_contains($subj, 'eng');
+                            $accent = $isMath
+                                ? ['bar' => 'bg-sky-500', 'pill' => 'bg-sky-100 text-sky-800 border-sky-200', 'icon' => '🔢']
+                                : ($isEng
+                                    ? ['bar' => 'bg-lime-500', 'pill' => 'bg-lime-100 text-lime-800 border-lime-200', 'icon' => '📖']
+                                    : ['bar' => 'bg-amber-500', 'pill' => 'bg-amber-100 text-amber-800 border-amber-200', 'icon' => '🎓']);
+                            $pendingReqCount = (int) ($class->pending_students_count ?? 0);
+                        @endphp
+                        <div class="rounded-3xl border-3 border-brand-border bg-white overflow-hidden flex flex-col shadow-2xs hover:border-[#38BDF8] transition-all">
+                            <div class="h-2 {{ $accent['bar'] }}"></div>
+                            <div class="p-5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider {{ $accent['pill'] }}">
+                                        {{ $accent['icon'] }} {{ ucfirst($class->subject ?? 'General') }}
+                                    </span>
+                                    @if($class->class_code || $class->code)
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-brand-purple font-black text-xs tracking-widest">
+                                            {{ $class->class_code ?? $class->code }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h3 class="font-display text-lg font-bold text-brand-text leading-snug">
+                                    {{ $class->name }}
+                                </h3>
+
+                                <div class="mt-2 space-y-1 text-xs font-bold text-slate-500">
+                                    <div>🏷️ Section: <span class="text-brand-text font-extrabold">{{ $class->section ?? 'All Sections' }}</span></div>
+                                    <div class="text-[#0066D6] font-extrabold truncate">🗓️ {{ $class->formatted_schedule }}</div>
+                                </div>
+
+                                @if($pendingReqCount > 0)
+                                    <div class="mt-3">
+                                        <a href="{{ route('subjects.show', $class->id) }}"
+                                           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-[11px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }} &rarr;
+                                        </a>
+                                    </div>
+                                @endif
+
+                                <div class="mt-4 pt-3 border-t-2 border-dashed border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-slate-500">
+                                        👥 {{ $class->students_count ?? 0 }} Learners
+                                    </span>
+                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                        Open Class &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="card-tactile bg-white text-center py-12 px-6">
+                    <div class="text-4xl mb-2">🏫</div>
+                    <h3 class="font-display text-lg font-bold text-brand-text">No Classrooms Created Yet</h3>
+                    <p class="text-xs font-bold text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                        Create your first classroom with a schedule and section to invite students via class code or QR link.
+                    </p>
+                    <button type="button"
+                            onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                            class="btn-tactile-primary text-xs py-2.5 px-5 cursor-pointer">
+                        ➕ Create First Classroom
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        <!-- RIGHT 4 COLS: CONTEXTUAL RAIL (PENDING REQUESTS + RECENT QUIZZES) -->
+        <div class="lg:col-span-4 space-y-5">
+            @if($totalPendingApprovals > 0)
+                <div class="card-tactile bg-amber-50/80 border-amber-400">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-display text-base font-bold text-amber-950">⏳ Action Required</h3>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">{{ $totalPendingApprovals }}</span>
+                    </div>
+                    <p class="text-xs font-bold text-amber-900 mb-3">
+                        Students with mismatched sections are waiting for your approval:
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($ownedClasses->filter(fn ($c) => ($c->pending_students_count ?? 0) > 0) as $pClass)
+                            <a href="{{ route('subjects.show', $pClass->id) }}"
+                               class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 transition-colors">
+                                <span class="font-black text-xs text-brand-text truncate">{{ $pClass->name }}</span>
+                                <span class="text-[11px] font-black text-amber-800 shrink-0">{{ $pClass->pending_students_count }} pending &rarr;</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="card-tactile bg-white">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b-2 border-dashed border-slate-100">
+                    <h3 class="font-display text-base font-bold text-brand-text">🧩 Recent Quizzes</h3>
+                    <span class="text-[11px] font-black text-slate-400">Latest 5</span>
+                </div>
+
+                @if(isset($recentQuizzes) && $recentQuizzes->count() > 0)
+                    <div class="space-y-2.5">
+                        @foreach($recentQuizzes as $rq)
+                            <a href="{{ route('subjects.show', $rq->class_id) }}"
+                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF6FF] border border-[#D4F1FC] transition-colors">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-black text-xs text-brand-text truncate">{{ $rq->title }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $rq->published_at ? 'bg-lime-100 text-lime-800' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $rq->published_at ? 'Published' : 'Draft' }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] font-bold text-slate-500 mt-1 truncate">
+                                    🏫 {{ $rq->classroom->name ?? 'Classroom' }}
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
                 @else
+                    <p class="text-xs font-bold text-slate-400 py-4 text-center">
+                        No quizzes created yet. Open a class to build one!
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
+@else
                     <button type="button"
                             disabled
                             title="Create at least one classroom first before creating a quiz."
@@ -90,19 +270,208 @@
     <!-- Stat Counter Grid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 w-full">
         @if(Auth::user()->isTeacher())
-            <div class="card-tactile flex flex-col items-center justify-center text-center py-5 sm:py-6 bg-sky-50 border-sky-200">
-                <span class="text-2xl sm:text-3xl font-black text-brand-coral mb-1">{{ $activeClassesCount ?? (isset($ownedClasses) ? $ownedClasses->count() : 0) }}</span>
-                <span class="text-[10px] sm:text-xs font-black text-gray-500 uppercase tracking-wider">Active Classes</span>
+    @php
+        $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
+    @endphp
+
+    <!-- TEACHER COMPACT HEADER BANNER -->
+    <div class="card-tactile mb-6 bg-white border-4 border-[#B8E2F8]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#E0F7FC] border border-[#38BDF8] text-[#0066D6] font-black text-[11px] uppercase tracking-wider mb-1.5">
+                    <span>🧑‍🏫 Teacher Workspace</span>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-brand-text leading-tight">
+                    Welcome back, {{ Auth::user()->first_name }}!
+                </h1>
+                <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+                    Manage your classes, review pending section requests, and monitor quizzes from one orderly hub.
+                </p>
             </div>
-            <div class="card-tactile flex flex-col items-center justify-center text-center py-5 sm:py-6 bg-teal-50 border-teal-200">
-                <span class="text-2xl sm:text-3xl font-black text-brand-teal mb-1">{{ $totalStudentsCount ?? 0 }}</span>
-                <span class="text-[10px] sm:text-xs font-black text-gray-500 uppercase tracking-wider">Total Students</span>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                        class="btn-tactile-primary text-xs sm:text-sm py-2.5 px-4 cursor-pointer">
+                    ➕ Create Class
+                </button>
+                <a href="{{ route('subjects.index') }}" class="btn-tactile-ghost text-xs sm:text-sm py-2.5 px-4">
+                    📚 All Classes
+                </a>
             </div>
-            <div class="card-tactile flex flex-col items-center justify-center text-center py-5 sm:py-6 bg-amber-50 border-amber-200 sm:col-span-2 lg:col-span-1">
-                <span class="text-2xl sm:text-3xl font-black text-brand-amber mb-1">{{ $publishedQuizzesCount ?? 0 }}</span>
-                <span class="text-[10px] sm:text-xs font-black text-gray-500 uppercase tracking-wider">Published Quizzes</span>
+        </div>
+    </div>
+
+    <!-- 3-CARD KPI SUMMARY STRIP -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-300 flex items-center justify-center text-2xl shrink-0">🏫</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Active Classes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $activeClassesCount ?? $ownedClasses->count() }}</div>
             </div>
-        @else
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-lime-100 border-2 border-lime-300 flex items-center justify-center text-2xl shrink-0">👥</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Enrolled Learners</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $totalStudentsCount ?? 0 }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">🧩</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Published Quizzes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $publishedQuizzesCount ?? 0 }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN 2-ZONE WORKSPACE (CLASSES GRID + RIGHT CONTEXT RAIL) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT 8 COLS: MY CLASSES -->
+        <div class="lg:col-span-8 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
+                    <span>🏫 My Classes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-xs font-black">{{ $ownedClasses->count() }}</span>
+                </h2>
+                <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                    View Directory &rarr;
+                </a>
+            </div>
+
+            @if($ownedClasses->count() > 0)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ownedClasses as $class)
+                        @php
+                            $subj = strtolower((string) ($class->subject ?? ''));
+                            $isMath = str_contains($subj, 'math');
+                            $isEng  = str_contains($subj, 'eng');
+                            $accent = $isMath
+                                ? ['bar' => 'bg-sky-500', 'pill' => 'bg-sky-100 text-sky-800 border-sky-200', 'icon' => '🔢']
+                                : ($isEng
+                                    ? ['bar' => 'bg-lime-500', 'pill' => 'bg-lime-100 text-lime-800 border-lime-200', 'icon' => '📖']
+                                    : ['bar' => 'bg-amber-500', 'pill' => 'bg-amber-100 text-amber-800 border-amber-200', 'icon' => '🎓']);
+                            $pendingReqCount = (int) ($class->pending_students_count ?? 0);
+                        @endphp
+                        <div class="rounded-3xl border-3 border-brand-border bg-white overflow-hidden flex flex-col shadow-2xs hover:border-[#38BDF8] transition-all">
+                            <div class="h-2 {{ $accent['bar'] }}"></div>
+                            <div class="p-5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider {{ $accent['pill'] }}">
+                                        {{ $accent['icon'] }} {{ ucfirst($class->subject ?? 'General') }}
+                                    </span>
+                                    @if($class->class_code || $class->code)
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-brand-purple font-black text-xs tracking-widest">
+                                            {{ $class->class_code ?? $class->code }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h3 class="font-display text-lg font-bold text-brand-text leading-snug">
+                                    {{ $class->name }}
+                                </h3>
+
+                                <div class="mt-2 space-y-1 text-xs font-bold text-slate-500">
+                                    <div>🏷️ Section: <span class="text-brand-text font-extrabold">{{ $class->section ?? 'All Sections' }}</span></div>
+                                    <div class="text-[#0066D6] font-extrabold truncate">🗓️ {{ $class->formatted_schedule }}</div>
+                                </div>
+
+                                @if($pendingReqCount > 0)
+                                    <div class="mt-3">
+                                        <a href="{{ route('subjects.show', $class->id) }}"
+                                           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-[11px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }} &rarr;
+                                        </a>
+                                    </div>
+                                @endif
+
+                                <div class="mt-4 pt-3 border-t-2 border-dashed border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-slate-500">
+                                        👥 {{ $class->students_count ?? 0 }} Learners
+                                    </span>
+                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                        Open Class &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="card-tactile bg-white text-center py-12 px-6">
+                    <div class="text-4xl mb-2">🏫</div>
+                    <h3 class="font-display text-lg font-bold text-brand-text">No Classrooms Created Yet</h3>
+                    <p class="text-xs font-bold text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                        Create your first classroom with a schedule and section to invite students via class code or QR link.
+                    </p>
+                    <button type="button"
+                            onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                            class="btn-tactile-primary text-xs py-2.5 px-5 cursor-pointer">
+                        ➕ Create First Classroom
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        <!-- RIGHT 4 COLS: CONTEXTUAL RAIL (PENDING REQUESTS + RECENT QUIZZES) -->
+        <div class="lg:col-span-4 space-y-5">
+            @if($totalPendingApprovals > 0)
+                <div class="card-tactile bg-amber-50/80 border-amber-400">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-display text-base font-bold text-amber-950">⏳ Action Required</h3>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">{{ $totalPendingApprovals }}</span>
+                    </div>
+                    <p class="text-xs font-bold text-amber-900 mb-3">
+                        Students with mismatched sections are waiting for your approval:
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($ownedClasses->filter(fn ($c) => ($c->pending_students_count ?? 0) > 0) as $pClass)
+                            <a href="{{ route('subjects.show', $pClass->id) }}"
+                               class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 transition-colors">
+                                <span class="font-black text-xs text-brand-text truncate">{{ $pClass->name }}</span>
+                                <span class="text-[11px] font-black text-amber-800 shrink-0">{{ $pClass->pending_students_count }} pending &rarr;</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="card-tactile bg-white">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b-2 border-dashed border-slate-100">
+                    <h3 class="font-display text-base font-bold text-brand-text">🧩 Recent Quizzes</h3>
+                    <span class="text-[11px] font-black text-slate-400">Latest 5</span>
+                </div>
+
+                @if(isset($recentQuizzes) && $recentQuizzes->count() > 0)
+                    <div class="space-y-2.5">
+                        @foreach($recentQuizzes as $rq)
+                            <a href="{{ route('subjects.show', $rq->class_id) }}"
+                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF6FF] border border-[#D4F1FC] transition-colors">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-black text-xs text-brand-text truncate">{{ $rq->title }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $rq->published_at ? 'bg-lime-100 text-lime-800' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $rq->published_at ? 'Published' : 'Draft' }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] font-bold text-slate-500 mt-1 truncate">
+                                    🏫 {{ $rq->classroom->name ?? 'Classroom' }}
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs font-bold text-slate-400 py-4 text-center">
+                        No quizzes created yet. Open a class to build one!
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
+@else
             <div class="card-tactile flex items-center gap-4 py-4 px-5 bg-gradient-to-br from-lime-50 to-emerald-50 border-lime-300">
                 <div class="w-14 h-14 rounded-2xl bg-white border-3 border-lime-300 flex items-center justify-center text-3xl shrink-0 shadow-2xs">
                     ⭐
@@ -143,71 +512,209 @@
             <div class="card-tactile h-full">
                 <div class="flex justify-between items-center mb-4 sm:mb-6 pb-3 border-b-4 border-dashed border-brand-border">
                     <h3 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
-                        🏫 @if(Auth::user()->isTeacher()) My Managed Classes @else My Subject Worlds @endif
-                    </h3>
-                    <a href="{{ route('subjects.index') }}" class="text-xs font-black text-brand-coral hover:underline">
-                        View All &rarr;
-                    </a>
+                        🏫 @if(Auth::user()->isTeacher())
+    @php
+        $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
+    @endphp
+
+    <!-- TEACHER COMPACT HEADER BANNER -->
+    <div class="card-tactile mb-6 bg-white border-4 border-[#B8E2F8]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#E0F7FC] border border-[#38BDF8] text-[#0066D6] font-black text-[11px] uppercase tracking-wider mb-1.5">
+                    <span>🧑‍🏫 Teacher Workspace</span>
                 </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-brand-text leading-tight">
+                    Welcome back, {{ Auth::user()->first_name }}!
+                </h1>
+                <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+                    Manage your classes, review pending section requests, and monitor quizzes from one orderly hub.
+                </p>
+            </div>
 
-                @php
-                    $classesList = Auth::user()->isTeacher()
-                        ? ($ownedClasses ?? Auth::user()->ownedClasses ?? collect())
-                        : ($joinedClasses ?? Auth::user()->joinedClasses ?? collect());
-                @endphp
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                        class="btn-tactile-primary text-xs sm:text-sm py-2.5 px-4 cursor-pointer">
+                    ➕ Create Class
+                </button>
+                <a href="{{ route('subjects.index') }}" class="btn-tactile-ghost text-xs sm:text-sm py-2.5 px-4">
+                    📚 All Classes
+                </a>
+            </div>
+        </div>
+    </div>
 
-                @if(count($classesList) > 0)
-                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                        @foreach($classesList as $class)
-                            @php
-                                $subjLower = strtolower(($class->subject ?? '') . ' ' . ($class->name ?? ''));
-                                $isMath = str_contains($subjLower, 'math');
-                                $isEng  = str_contains($subjLower, 'eng') || str_contains($subjLower, 'read');
-                                $cardBg = $isMath ? 'bg-sky-50/70 border-sky-200' : ($isEng ? 'bg-lime-50/70 border-lime-200' : 'bg-amber-50/60 border-amber-200');
-                                $badgeEmoji = $isMath ? '🔢' : ($isEng ? '📖' : '🎓');
-                            @endphp
-                            <div class="rounded-3xl border-3 {{ $cardBg }} p-4 flex flex-col justify-between h-full group hover:-translate-y-1 transition-all shadow-xs">
-                                <div class="mb-4">
-                                    <div class="flex justify-between items-start gap-2 mb-2.5">
-                                        <span class="w-10 h-10 rounded-xl bg-white border-2 border-brand-border flex items-center justify-center text-xl shadow-2xs">
-                                            {{ $badgeEmoji }}
-                                        </span>
-                                        @if($class->class_code || $class->code)
-                                            <span class="bg-white text-brand-coral font-black text-[10px] px-2.5 py-1 rounded-lg border-2 border-sky-200 shrink-0">
-                                                {{ $class->class_code ?? $class->code }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                    @php
-                                        $isPendingEnrollment = !Auth::user()->isTeacher() && (($class->pivot->status ?? 'approved') === 'pending');
-                                        $pendingReqCount = Auth::user()->isTeacher() ? (int) ($class->pending_students_count ?? 0) : 0;
-                                    @endphp
-                                    <h4 class="font-black text-sm sm:text-base text-brand-text group-hover:text-brand-coral transition-colors leading-snug">
-                                        {{ $class->name }}
-                                    </h4>
-                                    <p class="text-xs font-bold text-slate-500 mt-1">
-                                        {{ ucfirst($class->subject ?? 'General') }}@if($class->section) &bull; Sec. {{ $class->section }}@endif
-                                    </p>
-                                    <p class="text-[11px] font-extrabold text-[#0066D6] mt-1.5 flex items-center gap-1">
-                                        <span>🗓️</span>
-                                        <span class="truncate">{{ $class->formatted_schedule }}</span>
-                                    </p>
-                                    @if($pendingReqCount > 0)
-                                        <span class="inline-block mt-2 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-black text-[10px]">
-                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }}
+    <!-- 3-CARD KPI SUMMARY STRIP -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-300 flex items-center justify-center text-2xl shrink-0">🏫</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Active Classes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $activeClassesCount ?? $ownedClasses->count() }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-lime-100 border-2 border-lime-300 flex items-center justify-center text-2xl shrink-0">👥</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Enrolled Learners</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $totalStudentsCount ?? 0 }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">🧩</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Published Quizzes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $publishedQuizzesCount ?? 0 }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN 2-ZONE WORKSPACE (CLASSES GRID + RIGHT CONTEXT RAIL) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT 8 COLS: MY CLASSES -->
+        <div class="lg:col-span-8 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
+                    <span>🏫 My Classes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-xs font-black">{{ $ownedClasses->count() }}</span>
+                </h2>
+                <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                    View Directory &rarr;
+                </a>
+            </div>
+
+            @if($ownedClasses->count() > 0)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ownedClasses as $class)
+                        @php
+                            $subj = strtolower((string) ($class->subject ?? ''));
+                            $isMath = str_contains($subj, 'math');
+                            $isEng  = str_contains($subj, 'eng');
+                            $accent = $isMath
+                                ? ['bar' => 'bg-sky-500', 'pill' => 'bg-sky-100 text-sky-800 border-sky-200', 'icon' => '🔢']
+                                : ($isEng
+                                    ? ['bar' => 'bg-lime-500', 'pill' => 'bg-lime-100 text-lime-800 border-lime-200', 'icon' => '📖']
+                                    : ['bar' => 'bg-amber-500', 'pill' => 'bg-amber-100 text-amber-800 border-amber-200', 'icon' => '🎓']);
+                            $pendingReqCount = (int) ($class->pending_students_count ?? 0);
+                        @endphp
+                        <div class="rounded-3xl border-3 border-brand-border bg-white overflow-hidden flex flex-col shadow-2xs hover:border-[#38BDF8] transition-all">
+                            <div class="h-2 {{ $accent['bar'] }}"></div>
+                            <div class="p-5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider {{ $accent['pill'] }}">
+                                        {{ $accent['icon'] }} {{ ucfirst($class->subject ?? 'General') }}
+                                    </span>
+                                    @if($class->class_code || $class->code)
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-brand-purple font-black text-xs tracking-widest">
+                                            {{ $class->class_code ?? $class->code }}
                                         </span>
                                     @endif
                                 </div>
 
-                                <div class="pt-3 border-t-2 border-dashed border-brand-border flex justify-between items-center mt-auto">
-                                    <span class="text-[11px] font-extrabold text-slate-500">
+                                <h3 class="font-display text-lg font-bold text-brand-text leading-snug">
+                                    {{ $class->name }}
+                                </h3>
+
+                                <div class="mt-2 space-y-1 text-xs font-bold text-slate-500">
+                                    <div>🏷️ Section: <span class="text-brand-text font-extrabold">{{ $class->section ?? 'All Sections' }}</span></div>
+                                    <div class="text-[#0066D6] font-extrabold truncate">🗓️ {{ $class->formatted_schedule }}</div>
+                                </div>
+
+                                @if($pendingReqCount > 0)
+                                    <div class="mt-3">
+                                        <a href="{{ route('subjects.show', $class->id) }}"
+                                           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-[11px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }} &rarr;
+                                        </a>
+                                    </div>
+                                @endif
+
+                                <div class="mt-4 pt-3 border-t-2 border-dashed border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-slate-500">
                                         👥 {{ $class->students_count ?? 0 }} Learners
                                     </span>
-                                    @if($isPendingEnrollment)
-                                        <span class="px-2.5 py-1 rounded-xl bg-amber-100 border-2 border-amber-300 text-amber-900 font-black text-[10px]">
-                                            ⏳ Pending Approval
-                                        </span>
-                                    @else
+                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                        Open Class &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="card-tactile bg-white text-center py-12 px-6">
+                    <div class="text-4xl mb-2">🏫</div>
+                    <h3 class="font-display text-lg font-bold text-brand-text">No Classrooms Created Yet</h3>
+                    <p class="text-xs font-bold text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                        Create your first classroom with a schedule and section to invite students via class code or QR link.
+                    </p>
+                    <button type="button"
+                            onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                            class="btn-tactile-primary text-xs py-2.5 px-5 cursor-pointer">
+                        ➕ Create First Classroom
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        <!-- RIGHT 4 COLS: CONTEXTUAL RAIL (PENDING REQUESTS + RECENT QUIZZES) -->
+        <div class="lg:col-span-4 space-y-5">
+            @if($totalPendingApprovals > 0)
+                <div class="card-tactile bg-amber-50/80 border-amber-400">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-display text-base font-bold text-amber-950">⏳ Action Required</h3>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">{{ $totalPendingApprovals }}</span>
+                    </div>
+                    <p class="text-xs font-bold text-amber-900 mb-3">
+                        Students with mismatched sections are waiting for your approval:
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($ownedClasses->filter(fn ($c) => ($c->pending_students_count ?? 0) > 0) as $pClass)
+                            <a href="{{ route('subjects.show', $pClass->id) }}"
+                               class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 transition-colors">
+                                <span class="font-black text-xs text-brand-text truncate">{{ $pClass->name }}</span>
+                                <span class="text-[11px] font-black text-amber-800 shrink-0">{{ $pClass->pending_students_count }} pending &rarr;</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="card-tactile bg-white">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b-2 border-dashed border-slate-100">
+                    <h3 class="font-display text-base font-bold text-brand-text">🧩 Recent Quizzes</h3>
+                    <span class="text-[11px] font-black text-slate-400">Latest 5</span>
+                </div>
+
+                @if(isset($recentQuizzes) && $recentQuizzes->count() > 0)
+                    <div class="space-y-2.5">
+                        @foreach($recentQuizzes as $rq)
+                            <a href="{{ route('subjects.show', $rq->class_id) }}"
+                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF6FF] border border-[#D4F1FC] transition-colors">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-black text-xs text-brand-text truncate">{{ $rq->title }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $rq->published_at ? 'bg-lime-100 text-lime-800' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $rq->published_at ? 'Published' : 'Draft' }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] font-bold text-slate-500 mt-1 truncate">
+                                    🏫 {{ $rq->classroom->name ?? 'Classroom' }}
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs font-bold text-slate-400 py-4 text-center">
+                        No quizzes created yet. Open a class to build one!
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
+@else
                                         <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3">
                                             Enter &rarr;
                                         </a>
@@ -220,16 +727,414 @@
                     <div class="text-center py-10 bg-brand-bg/60 rounded-2xl border-2 border-dashed border-brand-border">
                         <p class="text-xs sm:text-sm font-extrabold text-slate-500 mb-3">
                             @if(Auth::user()->isTeacher())
-                                No classrooms created yet. Create a classroom first before creating quizzes.
-                            @else
+    @php
+        $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
+    @endphp
+
+    <!-- TEACHER COMPACT HEADER BANNER -->
+    <div class="card-tactile mb-6 bg-white border-4 border-[#B8E2F8]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#E0F7FC] border border-[#38BDF8] text-[#0066D6] font-black text-[11px] uppercase tracking-wider mb-1.5">
+                    <span>🧑‍🏫 Teacher Workspace</span>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-brand-text leading-tight">
+                    Welcome back, {{ Auth::user()->first_name }}!
+                </h1>
+                <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+                    Manage your classes, review pending section requests, and monitor quizzes from one orderly hub.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                        class="btn-tactile-primary text-xs sm:text-sm py-2.5 px-4 cursor-pointer">
+                    ➕ Create Class
+                </button>
+                <a href="{{ route('subjects.index') }}" class="btn-tactile-ghost text-xs sm:text-sm py-2.5 px-4">
+                    📚 All Classes
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3-CARD KPI SUMMARY STRIP -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-300 flex items-center justify-center text-2xl shrink-0">🏫</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Active Classes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $activeClassesCount ?? $ownedClasses->count() }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-lime-100 border-2 border-lime-300 flex items-center justify-center text-2xl shrink-0">👥</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Enrolled Learners</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $totalStudentsCount ?? 0 }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">🧩</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Published Quizzes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $publishedQuizzesCount ?? 0 }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN 2-ZONE WORKSPACE (CLASSES GRID + RIGHT CONTEXT RAIL) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT 8 COLS: MY CLASSES -->
+        <div class="lg:col-span-8 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
+                    <span>🏫 My Classes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-xs font-black">{{ $ownedClasses->count() }}</span>
+                </h2>
+                <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                    View Directory &rarr;
+                </a>
+            </div>
+
+            @if($ownedClasses->count() > 0)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ownedClasses as $class)
+                        @php
+                            $subj = strtolower((string) ($class->subject ?? ''));
+                            $isMath = str_contains($subj, 'math');
+                            $isEng  = str_contains($subj, 'eng');
+                            $accent = $isMath
+                                ? ['bar' => 'bg-sky-500', 'pill' => 'bg-sky-100 text-sky-800 border-sky-200', 'icon' => '🔢']
+                                : ($isEng
+                                    ? ['bar' => 'bg-lime-500', 'pill' => 'bg-lime-100 text-lime-800 border-lime-200', 'icon' => '📖']
+                                    : ['bar' => 'bg-amber-500', 'pill' => 'bg-amber-100 text-amber-800 border-amber-200', 'icon' => '🎓']);
+                            $pendingReqCount = (int) ($class->pending_students_count ?? 0);
+                        @endphp
+                        <div class="rounded-3xl border-3 border-brand-border bg-white overflow-hidden flex flex-col shadow-2xs hover:border-[#38BDF8] transition-all">
+                            <div class="h-2 {{ $accent['bar'] }}"></div>
+                            <div class="p-5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider {{ $accent['pill'] }}">
+                                        {{ $accent['icon'] }} {{ ucfirst($class->subject ?? 'General') }}
+                                    </span>
+                                    @if($class->class_code || $class->code)
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-brand-purple font-black text-xs tracking-widest">
+                                            {{ $class->class_code ?? $class->code }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h3 class="font-display text-lg font-bold text-brand-text leading-snug">
+                                    {{ $class->name }}
+                                </h3>
+
+                                <div class="mt-2 space-y-1 text-xs font-bold text-slate-500">
+                                    <div>🏷️ Section: <span class="text-brand-text font-extrabold">{{ $class->section ?? 'All Sections' }}</span></div>
+                                    <div class="text-[#0066D6] font-extrabold truncate">🗓️ {{ $class->formatted_schedule }}</div>
+                                </div>
+
+                                @if($pendingReqCount > 0)
+                                    <div class="mt-3">
+                                        <a href="{{ route('subjects.show', $class->id) }}"
+                                           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-[11px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }} &rarr;
+                                        </a>
+                                    </div>
+                                @endif
+
+                                <div class="mt-4 pt-3 border-t-2 border-dashed border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-slate-500">
+                                        👥 {{ $class->students_count ?? 0 }} Learners
+                                    </span>
+                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                        Open Class &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="card-tactile bg-white text-center py-12 px-6">
+                    <div class="text-4xl mb-2">🏫</div>
+                    <h3 class="font-display text-lg font-bold text-brand-text">No Classrooms Created Yet</h3>
+                    <p class="text-xs font-bold text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                        Create your first classroom with a schedule and section to invite students via class code or QR link.
+                    </p>
+                    <button type="button"
+                            onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                            class="btn-tactile-primary text-xs py-2.5 px-5 cursor-pointer">
+                        ➕ Create First Classroom
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        <!-- RIGHT 4 COLS: CONTEXTUAL RAIL (PENDING REQUESTS + RECENT QUIZZES) -->
+        <div class="lg:col-span-4 space-y-5">
+            @if($totalPendingApprovals > 0)
+                <div class="card-tactile bg-amber-50/80 border-amber-400">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-display text-base font-bold text-amber-950">⏳ Action Required</h3>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">{{ $totalPendingApprovals }}</span>
+                    </div>
+                    <p class="text-xs font-bold text-amber-900 mb-3">
+                        Students with mismatched sections are waiting for your approval:
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($ownedClasses->filter(fn ($c) => ($c->pending_students_count ?? 0) > 0) as $pClass)
+                            <a href="{{ route('subjects.show', $pClass->id) }}"
+                               class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 transition-colors">
+                                <span class="font-black text-xs text-brand-text truncate">{{ $pClass->name }}</span>
+                                <span class="text-[11px] font-black text-amber-800 shrink-0">{{ $pClass->pending_students_count }} pending &rarr;</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="card-tactile bg-white">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b-2 border-dashed border-slate-100">
+                    <h3 class="font-display text-base font-bold text-brand-text">🧩 Recent Quizzes</h3>
+                    <span class="text-[11px] font-black text-slate-400">Latest 5</span>
+                </div>
+
+                @if(isset($recentQuizzes) && $recentQuizzes->count() > 0)
+                    <div class="space-y-2.5">
+                        @foreach($recentQuizzes as $rq)
+                            <a href="{{ route('subjects.show', $rq->class_id) }}"
+                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF6FF] border border-[#D4F1FC] transition-colors">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-black text-xs text-brand-text truncate">{{ $rq->title }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $rq->published_at ? 'bg-lime-100 text-lime-800' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $rq->published_at ? 'Published' : 'Draft' }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] font-bold text-slate-500 mt-1 truncate">
+                                    🏫 {{ $rq->classroom->name ?? 'Classroom' }}
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs font-bold text-slate-400 py-4 text-center">
+                        No quizzes created yet. Open a class to build one!
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
+@else
                                 You haven't joined any subject worlds yet!
                             @endif
                         </p>
                         @if(Auth::user()->isTeacher())
-                            <button type="button" onclick="openCreateClassModal()" class="btn-tactile-primary text-xs py-2 px-4 cursor-pointer">
-                                + Create Your First Class
-                            </button>
-                        @else
+    @php
+        $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
+    @endphp
+
+    <!-- TEACHER COMPACT HEADER BANNER -->
+    <div class="card-tactile mb-6 bg-white border-4 border-[#B8E2F8]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#E0F7FC] border border-[#38BDF8] text-[#0066D6] font-black text-[11px] uppercase tracking-wider mb-1.5">
+                    <span>🧑‍🏫 Teacher Workspace</span>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-brand-text leading-tight">
+                    Welcome back, {{ Auth::user()->first_name }}!
+                </h1>
+                <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+                    Manage your classes, review pending section requests, and monitor quizzes from one orderly hub.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                        class="btn-tactile-primary text-xs sm:text-sm py-2.5 px-4 cursor-pointer">
+                    ➕ Create Class
+                </button>
+                <a href="{{ route('subjects.index') }}" class="btn-tactile-ghost text-xs sm:text-sm py-2.5 px-4">
+                    📚 All Classes
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3-CARD KPI SUMMARY STRIP -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-300 flex items-center justify-center text-2xl shrink-0">🏫</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Active Classes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $activeClassesCount ?? $ownedClasses->count() }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-lime-100 border-2 border-lime-300 flex items-center justify-center text-2xl shrink-0">👥</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Enrolled Learners</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $totalStudentsCount ?? 0 }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">🧩</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Published Quizzes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $publishedQuizzesCount ?? 0 }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN 2-ZONE WORKSPACE (CLASSES GRID + RIGHT CONTEXT RAIL) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT 8 COLS: MY CLASSES -->
+        <div class="lg:col-span-8 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
+                    <span>🏫 My Classes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-xs font-black">{{ $ownedClasses->count() }}</span>
+                </h2>
+                <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                    View Directory &rarr;
+                </a>
+            </div>
+
+            @if($ownedClasses->count() > 0)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ownedClasses as $class)
+                        @php
+                            $subj = strtolower((string) ($class->subject ?? ''));
+                            $isMath = str_contains($subj, 'math');
+                            $isEng  = str_contains($subj, 'eng');
+                            $accent = $isMath
+                                ? ['bar' => 'bg-sky-500', 'pill' => 'bg-sky-100 text-sky-800 border-sky-200', 'icon' => '🔢']
+                                : ($isEng
+                                    ? ['bar' => 'bg-lime-500', 'pill' => 'bg-lime-100 text-lime-800 border-lime-200', 'icon' => '📖']
+                                    : ['bar' => 'bg-amber-500', 'pill' => 'bg-amber-100 text-amber-800 border-amber-200', 'icon' => '🎓']);
+                            $pendingReqCount = (int) ($class->pending_students_count ?? 0);
+                        @endphp
+                        <div class="rounded-3xl border-3 border-brand-border bg-white overflow-hidden flex flex-col shadow-2xs hover:border-[#38BDF8] transition-all">
+                            <div class="h-2 {{ $accent['bar'] }}"></div>
+                            <div class="p-5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider {{ $accent['pill'] }}">
+                                        {{ $accent['icon'] }} {{ ucfirst($class->subject ?? 'General') }}
+                                    </span>
+                                    @if($class->class_code || $class->code)
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-brand-purple font-black text-xs tracking-widest">
+                                            {{ $class->class_code ?? $class->code }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h3 class="font-display text-lg font-bold text-brand-text leading-snug">
+                                    {{ $class->name }}
+                                </h3>
+
+                                <div class="mt-2 space-y-1 text-xs font-bold text-slate-500">
+                                    <div>🏷️ Section: <span class="text-brand-text font-extrabold">{{ $class->section ?? 'All Sections' }}</span></div>
+                                    <div class="text-[#0066D6] font-extrabold truncate">🗓️ {{ $class->formatted_schedule }}</div>
+                                </div>
+
+                                @if($pendingReqCount > 0)
+                                    <div class="mt-3">
+                                        <a href="{{ route('subjects.show', $class->id) }}"
+                                           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-[11px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }} &rarr;
+                                        </a>
+                                    </div>
+                                @endif
+
+                                <div class="mt-4 pt-3 border-t-2 border-dashed border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-slate-500">
+                                        👥 {{ $class->students_count ?? 0 }} Learners
+                                    </span>
+                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                        Open Class &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="card-tactile bg-white text-center py-12 px-6">
+                    <div class="text-4xl mb-2">🏫</div>
+                    <h3 class="font-display text-lg font-bold text-brand-text">No Classrooms Created Yet</h3>
+                    <p class="text-xs font-bold text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                        Create your first classroom with a schedule and section to invite students via class code or QR link.
+                    </p>
+                    <button type="button"
+                            onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                            class="btn-tactile-primary text-xs py-2.5 px-5 cursor-pointer">
+                        ➕ Create First Classroom
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        <!-- RIGHT 4 COLS: CONTEXTUAL RAIL (PENDING REQUESTS + RECENT QUIZZES) -->
+        <div class="lg:col-span-4 space-y-5">
+            @if($totalPendingApprovals > 0)
+                <div class="card-tactile bg-amber-50/80 border-amber-400">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-display text-base font-bold text-amber-950">⏳ Action Required</h3>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">{{ $totalPendingApprovals }}</span>
+                    </div>
+                    <p class="text-xs font-bold text-amber-900 mb-3">
+                        Students with mismatched sections are waiting for your approval:
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($ownedClasses->filter(fn ($c) => ($c->pending_students_count ?? 0) > 0) as $pClass)
+                            <a href="{{ route('subjects.show', $pClass->id) }}"
+                               class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 transition-colors">
+                                <span class="font-black text-xs text-brand-text truncate">{{ $pClass->name }}</span>
+                                <span class="text-[11px] font-black text-amber-800 shrink-0">{{ $pClass->pending_students_count }} pending &rarr;</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="card-tactile bg-white">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b-2 border-dashed border-slate-100">
+                    <h3 class="font-display text-base font-bold text-brand-text">🧩 Recent Quizzes</h3>
+                    <span class="text-[11px] font-black text-slate-400">Latest 5</span>
+                </div>
+
+                @if(isset($recentQuizzes) && $recentQuizzes->count() > 0)
+                    <div class="space-y-2.5">
+                        @foreach($recentQuizzes as $rq)
+                            <a href="{{ route('subjects.show', $rq->class_id) }}"
+                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF6FF] border border-[#D4F1FC] transition-colors">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-black text-xs text-brand-text truncate">{{ $rq->title }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $rq->published_at ? 'bg-lime-100 text-lime-800' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $rq->published_at ? 'Published' : 'Draft' }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] font-bold text-slate-500 mt-1 truncate">
+                                    🏫 {{ $rq->classroom->name ?? 'Classroom' }}
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs font-bold text-slate-400 py-4 text-center">
+                        No quizzes created yet. Open a class to build one!
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
+@else
                             <button type="button" onclick="document.getElementById('join-class-modal')?.classList.remove('hidden')" class="btn-tactile-primary text-xs py-2 px-4 cursor-pointer">
                                 🔑 Enter Class Code
                             </button>
@@ -281,44 +1186,209 @@
             <div class="card-tactile flex-1">
                 <div class="flex justify-between items-center mb-4 sm:mb-6 pb-3 border-b-4 border-dashed border-brand-border">
                     <h3 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
-                        @if(Auth::user()->isTeacher()) Recent Quizzes @else Latest Quizzes @endif
-                    </h3>
-                    <a href="{{ route('quiz.index') }}" class="text-xs font-black text-brand-coral hover:underline">
-                        All Quizzes &rarr;
-                    </a>
-                </div>
+                        @if(Auth::user()->isTeacher())
+    @php
+        $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
+    @endphp
 
-                @if($visibleDashboardQuizzes->count() > 0)
-                    <div class="flex flex-col gap-3.5">
-                        @foreach($visibleDashboardQuizzes as $quiz)
-                            @php
-                                $dashConfig = is_array($quiz->config) ? $quiz->config : [];
-                                $dashTargets = is_string($dashConfig['target_student_ids'] ?? null)
-                                    ? json_decode($dashConfig['target_student_ids'], true)
-                                    : ($dashConfig['target_student_ids'] ?? []);
-                                $isSpecialExam = is_array($dashTargets) && !empty(array_filter(array_map('intval', $dashTargets), fn ($id) => $id > 0));
-                            @endphp
-                            <div class="bg-brand-bg border-3 border-brand-border rounded-2xl p-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 hover:border-sky-300 transition-colors">
-                                <div>
-                                    <div class="flex items-center gap-1.5 flex-wrap mb-1">
-                                        <span class="inline-block px-2 py-0.5 rounded-md bg-white border border-sky-200 text-[10px] font-black text-brand-coral uppercase">
-                                            {{ $quiz->classroom->name ?? 'General' }}
+    <!-- TEACHER COMPACT HEADER BANNER -->
+    <div class="card-tactile mb-6 bg-white border-4 border-[#B8E2F8]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#E0F7FC] border border-[#38BDF8] text-[#0066D6] font-black text-[11px] uppercase tracking-wider mb-1.5">
+                    <span>🧑‍🏫 Teacher Workspace</span>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-brand-text leading-tight">
+                    Welcome back, {{ Auth::user()->first_name }}!
+                </h1>
+                <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+                    Manage your classes, review pending section requests, and monitor quizzes from one orderly hub.
+                </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                        class="btn-tactile-primary text-xs sm:text-sm py-2.5 px-4 cursor-pointer">
+                    ➕ Create Class
+                </button>
+                <a href="{{ route('subjects.index') }}" class="btn-tactile-ghost text-xs sm:text-sm py-2.5 px-4">
+                    📚 All Classes
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3-CARD KPI SUMMARY STRIP -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-300 flex items-center justify-center text-2xl shrink-0">🏫</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Active Classes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $activeClassesCount ?? $ownedClasses->count() }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-lime-100 border-2 border-lime-300 flex items-center justify-center text-2xl shrink-0">👥</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Enrolled Learners</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $totalStudentsCount ?? 0 }}</div>
+            </div>
+        </div>
+
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">🧩</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Published Quizzes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $publishedQuizzesCount ?? 0 }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN 2-ZONE WORKSPACE (CLASSES GRID + RIGHT CONTEXT RAIL) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT 8 COLS: MY CLASSES -->
+        <div class="lg:col-span-8 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
+                    <span>🏫 My Classes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-xs font-black">{{ $ownedClasses->count() }}</span>
+                </h2>
+                <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                    View Directory &rarr;
+                </a>
+            </div>
+
+            @if($ownedClasses->count() > 0)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ownedClasses as $class)
+                        @php
+                            $subj = strtolower((string) ($class->subject ?? ''));
+                            $isMath = str_contains($subj, 'math');
+                            $isEng  = str_contains($subj, 'eng');
+                            $accent = $isMath
+                                ? ['bar' => 'bg-sky-500', 'pill' => 'bg-sky-100 text-sky-800 border-sky-200', 'icon' => '🔢']
+                                : ($isEng
+                                    ? ['bar' => 'bg-lime-500', 'pill' => 'bg-lime-100 text-lime-800 border-lime-200', 'icon' => '📖']
+                                    : ['bar' => 'bg-amber-500', 'pill' => 'bg-amber-100 text-amber-800 border-amber-200', 'icon' => '🎓']);
+                            $pendingReqCount = (int) ($class->pending_students_count ?? 0);
+                        @endphp
+                        <div class="rounded-3xl border-3 border-brand-border bg-white overflow-hidden flex flex-col shadow-2xs hover:border-[#38BDF8] transition-all">
+                            <div class="h-2 {{ $accent['bar'] }}"></div>
+                            <div class="p-5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider {{ $accent['pill'] }}">
+                                        {{ $accent['icon'] }} {{ ucfirst($class->subject ?? 'General') }}
+                                    </span>
+                                    @if($class->class_code || $class->code)
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-brand-purple font-black text-xs tracking-widest">
+                                            {{ $class->class_code ?? $class->code }}
                                         </span>
-                                        @if($isSpecialExam)
-                                            <span class="inline-block px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-black text-[10px]">
-                                                🌟 Special Exam
-                                            </span>
-                                        @endif
-                                    </div>
-                                    <h5 class="font-black text-xs sm:text-sm text-brand-text leading-snug">{{ $quiz->title }}</h5>
+                                    @endif
                                 </div>
 
-                                <div class="flex justify-end gap-2 w-full sm:w-auto shrink-0">
-                                    @if(Auth::user()->isTeacher())
-                                        <a href="{{ route('quiz.show', $quiz->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3 w-full sm:w-auto">
-                                            View &rarr;
+                                <h3 class="font-display text-lg font-bold text-brand-text leading-snug">
+                                    {{ $class->name }}
+                                </h3>
+
+                                <div class="mt-2 space-y-1 text-xs font-bold text-slate-500">
+                                    <div>🏷️ Section: <span class="text-brand-text font-extrabold">{{ $class->section ?? 'All Sections' }}</span></div>
+                                    <div class="text-[#0066D6] font-extrabold truncate">🗓️ {{ $class->formatted_schedule }}</div>
+                                </div>
+
+                                @if($pendingReqCount > 0)
+                                    <div class="mt-3">
+                                        <a href="{{ route('subjects.show', $class->id) }}"
+                                           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-[11px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }} &rarr;
                                         </a>
-                                    @else
+                                    </div>
+                                @endif
+
+                                <div class="mt-4 pt-3 border-t-2 border-dashed border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-slate-500">
+                                        👥 {{ $class->students_count ?? 0 }} Learners
+                                    </span>
+                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                        Open Class &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="card-tactile bg-white text-center py-12 px-6">
+                    <div class="text-4xl mb-2">🏫</div>
+                    <h3 class="font-display text-lg font-bold text-brand-text">No Classrooms Created Yet</h3>
+                    <p class="text-xs font-bold text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                        Create your first classroom with a schedule and section to invite students via class code or QR link.
+                    </p>
+                    <button type="button"
+                            onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                            class="btn-tactile-primary text-xs py-2.5 px-5 cursor-pointer">
+                        ➕ Create First Classroom
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        <!-- RIGHT 4 COLS: CONTEXTUAL RAIL (PENDING REQUESTS + RECENT QUIZZES) -->
+        <div class="lg:col-span-4 space-y-5">
+            @if($totalPendingApprovals > 0)
+                <div class="card-tactile bg-amber-50/80 border-amber-400">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-display text-base font-bold text-amber-950">⏳ Action Required</h3>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">{{ $totalPendingApprovals }}</span>
+                    </div>
+                    <p class="text-xs font-bold text-amber-900 mb-3">
+                        Students with mismatched sections are waiting for your approval:
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($ownedClasses->filter(fn ($c) => ($c->pending_students_count ?? 0) > 0) as $pClass)
+                            <a href="{{ route('subjects.show', $pClass->id) }}"
+                               class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 transition-colors">
+                                <span class="font-black text-xs text-brand-text truncate">{{ $pClass->name }}</span>
+                                <span class="text-[11px] font-black text-amber-800 shrink-0">{{ $pClass->pending_students_count }} pending &rarr;</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="card-tactile bg-white">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b-2 border-dashed border-slate-100">
+                    <h3 class="font-display text-base font-bold text-brand-text">🧩 Recent Quizzes</h3>
+                    <span class="text-[11px] font-black text-slate-400">Latest 5</span>
+                </div>
+
+                @if(isset($recentQuizzes) && $recentQuizzes->count() > 0)
+                    <div class="space-y-2.5">
+                        @foreach($recentQuizzes as $rq)
+                            <a href="{{ route('subjects.show', $rq->class_id) }}"
+                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF6FF] border border-[#D4F1FC] transition-colors">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-black text-xs text-brand-text truncate">{{ $rq->title }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $rq->published_at ? 'bg-lime-100 text-lime-800' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $rq->published_at ? 'Published' : 'Draft' }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] font-bold text-slate-500 mt-1 truncate">
+                                    🏫 {{ $rq->classroom->name ?? 'Classroom' }}
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs font-bold text-slate-400 py-4 text-center">
+                        No quizzes created yet. Open a class to build one!
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
+@else
                                         <a href="{{ route('quiz.show', $quiz->id) }}" class="btn-tactile-teal text-xs py-2 px-3.5 w-full sm:w-auto">
                                             Take Quiz
                                         </a>
@@ -339,130 +1409,207 @@
 </div>
 
 @if(Auth::user()->isTeacher())
-    <!-- ➕ CREATE CLASS MODAL -->
-    <div id="create-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 {{ $errors->hasAny(['name', 'subject', 'class_code']) ? '' : 'hidden' }} flex items-center justify-center p-3 sm:p-4">
-        <div class="card-tactile max-w-md w-full bg-white border-4 border-brand-coral shadow-2xl p-5 sm:p-6 relative max-h-[90vh] overflow-y-auto">
-            <div class="flex justify-between items-center mb-4 pb-3 border-b-4 border-dashed border-brand-border">
-                <h3 class="font-black text-base sm:text-lg text-brand-text">🏫 Create New Classroom</h3>
-                <button type="button" onclick="document.getElementById('create-class-modal')?.classList.add('hidden')" class="w-8 h-8 rounded-full bg-brand-coral text-white font-black flex items-center justify-center hover:scale-105 active:scale-95 transition-transform cursor-pointer">✕</button>
+    @php
+        $totalPendingApprovals = $ownedClasses->sum(fn ($c) => (int) ($c->pending_students_count ?? 0));
+    @endphp
+
+    <!-- TEACHER COMPACT HEADER BANNER -->
+    <div class="card-tactile mb-6 bg-white border-4 border-[#B8E2F8]">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#E0F7FC] border border-[#38BDF8] text-[#0066D6] font-black text-[11px] uppercase tracking-wider mb-1.5">
+                    <span>🧑‍🏫 Teacher Workspace</span>
+                </div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-brand-text leading-tight">
+                    Welcome back, {{ Auth::user()->first_name }}!
+                </h1>
+                <p class="text-xs sm:text-sm font-bold text-slate-500 mt-1">
+                    Manage your classes, review pending section requests, and monitor quizzes from one orderly hub.
+                </p>
             </div>
 
-            @if($errors->hasAny(['name', 'subject', 'class_code']))
-                <div class="mb-3 px-3.5 py-2.5 rounded-xl bg-amber-50 border-2 border-amber-300 text-amber-900 text-xs font-extrabold">
-                    @foreach($errors->all() as $error)
-                        <div>{{ $error }}</div>
-                    @endforeach
-                </div>
-            @endif
-
-            <form action="{{ route('classes.store') }}" method="POST" class="flex flex-col gap-3.5">
-                @csrf
-                <div>
-                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Classroom Name</label>
-                    <input type="text" name="name" value="{{ old('name') }}" placeholder="e.g. Grade 1 - Diamond" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
-                </div>
-
-                <div>
-                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Subject</label>
-                    <select name="subject" class="w-full px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral" required>
-                        <option value="" disabled @selected(!old('subject'))>Select a subject...</option>
-                        <option value="Math" @selected(old('subject') === 'Math')>Math</option>
-                        <option value="English" @selected(old('subject') === 'English')>English</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-[11px] font-black text-gray-500 uppercase mb-1">Section <span class="text-slate-400 normal-case font-bold">(Optional — auto-validates student section)</span></label>
-                    <input type="text" name="section" value="{{ old('section') }}" placeholder="e.g. Grade 1 - Diamond" class="w-full px-3.5 py-2.5 rounded-xl border-3 border-brand-border bg-brand-bg font-extrabold text-xs sm:text-sm focus:outline-none focus:border-brand-coral">
-                </div>
-
-                <div class="p-3 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8] space-y-2.5">
-                    <label class="block text-[11px] font-black text-[#0066D6] uppercase">🗓️ Class Date &amp; Time</label>
-
-                    <div>
-                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">Class Date</label>
-                        <input type="date" name="schedule_date" value="{{ old('schedule_date') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text focus:outline-none focus:border-[#0066D6]">
-                    </div>
-
-                    <div>
-                        <label class="block text-[10px] font-black text-slate-500 uppercase mb-1">Weekly Days (Optional)</label>
-                        <div class="flex flex-wrap gap-1.5">
-                            @foreach(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $day)
-                                <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border-2 border-[#B8E2F8] text-xs font-black text-brand-text cursor-pointer select-none">
-                                    <input type="checkbox" name="schedule_days[]" value="{{ $day }}" @checked(in_array($day, (array) old('schedule_days', []))) class="accent-[#0066D6]">
-                                    <span>{{ $day }}</span>
-                                </label>
-                            @endforeach
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-2 gap-2.5">
-                        <div>
-                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">Start Time</label>
-                            <input type="time" name="start_time" value="{{ old('start_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text focus:outline-none focus:border-[#0066D6]">
-                        </div>
-                        <div>
-                            <label class="block text-[10px] font-black text-slate-500 uppercase mb-0.5">End Time</label>
-                            <input type="time" name="end_time" value="{{ old('end_time') }}" class="w-full px-2.5 py-1.5 rounded-xl border-2 border-[#B8E2F8] bg-white font-extrabold text-xs text-brand-text focus:outline-none focus:border-[#0066D6]">
-                        </div>
-                    </div>
-                </div>
-
-                <div>
-                    <label for="create-class-code-input" class="block text-[11px] font-black text-gray-500 uppercase mb-1">Class Code</label>
-                    <div class="flex items-stretch gap-2">
-                        <input id="create-class-code-input"
-                               type="text"
-                               name="class_code"
-                               value="{{ old('class_code') }}"
-                               maxlength="12"
-                               oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')"
-                               placeholder="e.g. ABC123"
-                               class="flex-1 min-w-0 px-3.5 py-2.5 sm:py-3 rounded-xl border-3 border-brand-border bg-brand-bg font-black text-xs sm:text-sm tracking-widest uppercase focus:outline-none focus:border-brand-coral"
-                               required>
-                        <button type="button"
-                                onclick="randomizeClassCode()"
-                                class="px-3.5 py-2.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-brand-coral border-3 border-sky-300 font-black text-xs whitespace-nowrap transition-colors cursor-pointer shrink-0">
-                            🎲 Randomize
-                        </button>
-                    </div>
-                    <p class="text-[11px] font-bold text-slate-400 mt-1">Students use this code to join your classroom.</p>
-                </div>
-
-                <div class="pt-2 flex justify-end gap-2">
-                    <button type="button" onclick="document.getElementById('create-class-modal')?.classList.add('hidden')" class="btn-tactile-ghost text-xs py-2 px-4 cursor-pointer">Cancel</button>
-                    <button type="submit" class="btn-tactile-primary text-xs py-2 px-5 cursor-pointer">Create Class</button>
-                </div>
-            </form>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                        class="btn-tactile-primary text-xs sm:text-sm py-2.5 px-4 cursor-pointer">
+                    ➕ Create Class
+                </button>
+                <a href="{{ route('subjects.index') }}" class="btn-tactile-ghost text-xs sm:text-sm py-2.5 px-4">
+                    📚 All Classes
+                </a>
+            </div>
         </div>
     </div>
 
-    <script>
-        function generateRandomCodeString(length = 6) {
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-            let code = '';
-            for (let i = 0; i < length; i++) {
-                code += chars.charAt(Math.floor(Math.random() * chars.length));
-            }
-            return code;
-        }
+    <!-- 3-CARD KPI SUMMARY STRIP -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-sky-100 border-2 border-sky-300 flex items-center justify-center text-2xl shrink-0">🏫</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Active Classes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $activeClassesCount ?? $ownedClasses->count() }}</div>
+            </div>
+        </div>
 
-        function randomizeClassCode() {
-            const input = document.getElementById('create-class-code-input');
-            if (input) {
-                input.value = generateRandomCodeString(6);
-            }
-        }
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-lime-100 border-2 border-lime-300 flex items-center justify-center text-2xl shrink-0">👥</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Enrolled Learners</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $totalStudentsCount ?? 0 }}</div>
+            </div>
+        </div>
 
-        function openCreateClassModal() {
-            const modal = document.getElementById('create-class-modal');
-            const input = document.getElementById('create-class-code-input');
-            if (input && !input.value.trim()) {
-                input.value = generateRandomCodeString(6);
-            }
-            modal?.classList.remove('hidden');
-        }
-    </script>
+        <div class="card-tactile bg-white flex items-center gap-3.5 py-4 px-5">
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 border-2 border-amber-300 flex items-center justify-center text-2xl shrink-0">🧩</div>
+            <div>
+                <div class="text-[11px] font-black uppercase tracking-wider text-slate-400">Published Quizzes</div>
+                <div class="font-display text-2xl font-bold text-brand-text">{{ $publishedQuizzesCount ?? 0 }}</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN 2-ZONE WORKSPACE (CLASSES GRID + RIGHT CONTEXT RAIL) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- LEFT 8 COLS: MY CLASSES -->
+        <div class="lg:col-span-8 space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display text-lg sm:text-xl font-bold text-brand-text flex items-center gap-2">
+                    <span>🏫 My Classes</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-sky-100 text-[#0066D6] text-xs font-black">{{ $ownedClasses->count() }}</span>
+                </h2>
+                <a href="{{ route('subjects.index') }}" class="text-xs font-black text-[#0066D6] hover:underline">
+                    View Directory &rarr;
+                </a>
+            </div>
+
+            @if($ownedClasses->count() > 0)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    @foreach($ownedClasses as $class)
+                        @php
+                            $subj = strtolower((string) ($class->subject ?? ''));
+                            $isMath = str_contains($subj, 'math');
+                            $isEng  = str_contains($subj, 'eng');
+                            $accent = $isMath
+                                ? ['bar' => 'bg-sky-500', 'pill' => 'bg-sky-100 text-sky-800 border-sky-200', 'icon' => '🔢']
+                                : ($isEng
+                                    ? ['bar' => 'bg-lime-500', 'pill' => 'bg-lime-100 text-lime-800 border-lime-200', 'icon' => '📖']
+                                    : ['bar' => 'bg-amber-500', 'pill' => 'bg-amber-100 text-amber-800 border-amber-200', 'icon' => '🎓']);
+                            $pendingReqCount = (int) ($class->pending_students_count ?? 0);
+                        @endphp
+                        <div class="rounded-3xl border-3 border-brand-border bg-white overflow-hidden flex flex-col shadow-2xs hover:border-[#38BDF8] transition-all">
+                            <div class="h-2 {{ $accent['bar'] }}"></div>
+                            <div class="p-5 flex-1 flex flex-col">
+                                <div class="flex items-center justify-between gap-2 mb-2.5">
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[10px] font-black uppercase tracking-wider {{ $accent['pill'] }}">
+                                        {{ $accent['icon'] }} {{ ucfirst($class->subject ?? 'General') }}
+                                    </span>
+                                    @if($class->class_code || $class->code)
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-brand-purple font-black text-xs tracking-widest">
+                                            {{ $class->class_code ?? $class->code }}
+                                        </span>
+                                    @endif
+                                </div>
+
+                                <h3 class="font-display text-lg font-bold text-brand-text leading-snug">
+                                    {{ $class->name }}
+                                </h3>
+
+                                <div class="mt-2 space-y-1 text-xs font-bold text-slate-500">
+                                    <div>🏷️ Section: <span class="text-brand-text font-extrabold">{{ $class->section ?? 'All Sections' }}</span></div>
+                                    <div class="text-[#0066D6] font-extrabold truncate">🗓️ {{ $class->formatted_schedule }}</div>
+                                </div>
+
+                                @if($pendingReqCount > 0)
+                                    <div class="mt-3">
+                                        <a href="{{ route('subjects.show', $class->id) }}"
+                                           class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-amber-100 border border-amber-300 text-amber-900 font-black text-[11px]">
+                                            ⏳ {{ $pendingReqCount }} Pending {{ \Illuminate\Support\Str::plural('Approval', $pendingReqCount) }} &rarr;
+                                        </a>
+                                    </div>
+                                @endif
+
+                                <div class="mt-4 pt-3 border-t-2 border-dashed border-slate-100 flex items-center justify-between">
+                                    <span class="text-xs font-extrabold text-slate-500">
+                                        👥 {{ $class->students_count ?? 0 }} Learners
+                                    </span>
+                                    <a href="{{ route('subjects.show', $class->id) }}" class="btn-tactile-primary text-xs py-1.5 px-3.5">
+                                        Open Class &rarr;
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            @else
+                <div class="card-tactile bg-white text-center py-12 px-6">
+                    <div class="text-4xl mb-2">🏫</div>
+                    <h3 class="font-display text-lg font-bold text-brand-text">No Classrooms Created Yet</h3>
+                    <p class="text-xs font-bold text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+                        Create your first classroom with a schedule and section to invite students via class code or QR link.
+                    </p>
+                    <button type="button"
+                            onclick="document.getElementById('create-class-modal')?.classList.remove('hidden')"
+                            class="btn-tactile-primary text-xs py-2.5 px-5 cursor-pointer">
+                        ➕ Create First Classroom
+                    </button>
+                </div>
+            @endif
+        </div>
+
+        <!-- RIGHT 4 COLS: CONTEXTUAL RAIL (PENDING REQUESTS + RECENT QUIZZES) -->
+        <div class="lg:col-span-4 space-y-5">
+            @if($totalPendingApprovals > 0)
+                <div class="card-tactile bg-amber-50/80 border-amber-400">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="font-display text-base font-bold text-amber-950">⏳ Action Required</h3>
+                        <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-amber-950 font-black text-xs">{{ $totalPendingApprovals }}</span>
+                    </div>
+                    <p class="text-xs font-bold text-amber-900 mb-3">
+                        Students with mismatched sections are waiting for your approval:
+                    </p>
+                    <div class="space-y-2">
+                        @foreach($ownedClasses->filter(fn ($c) => ($c->pending_students_count ?? 0) > 0) as $pClass)
+                            <a href="{{ route('subjects.show', $pClass->id) }}"
+                               class="flex items-center justify-between p-2.5 rounded-xl bg-white border border-amber-300 hover:bg-amber-100/60 transition-colors">
+                                <span class="font-black text-xs text-brand-text truncate">{{ $pClass->name }}</span>
+                                <span class="text-[11px] font-black text-amber-800 shrink-0">{{ $pClass->pending_students_count }} pending &rarr;</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div class="card-tactile bg-white">
+                <div class="flex items-center justify-between pb-2.5 mb-3 border-b-2 border-dashed border-slate-100">
+                    <h3 class="font-display text-base font-bold text-brand-text">🧩 Recent Quizzes</h3>
+                    <span class="text-[11px] font-black text-slate-400">Latest 5</span>
+                </div>
+
+                @if(isset($recentQuizzes) && $recentQuizzes->count() > 0)
+                    <div class="space-y-2.5">
+                        @foreach($recentQuizzes as $rq)
+                            <a href="{{ route('subjects.show', $rq->class_id) }}"
+                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF6FF] border border-[#D4F1FC] transition-colors">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="font-black text-xs text-brand-text truncate">{{ $rq->title }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black {{ $rq->published_at ? 'bg-lime-100 text-lime-800' : 'bg-slate-200 text-slate-600' }}">
+                                        {{ $rq->published_at ? 'Published' : 'Draft' }}
+                                    </span>
+                                </div>
+                                <div class="text-[11px] font-bold text-slate-500 mt-1 truncate">
+                                    🏫 {{ $rq->classroom->name ?? 'Classroom' }}
+                                </div>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <p class="text-xs font-bold text-slate-400 py-4 text-center">
+                        No quizzes created yet. Open a class to build one!
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
 @else
     <!-- 🔑 JOIN CLASS MODAL -->
     <div id="join-class-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-3 sm:p-4">
