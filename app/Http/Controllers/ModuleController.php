@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Announcement;
 use App\Models\Classroom;
 use App\Models\Module;
 use App\Models\ModuleSection;
@@ -303,6 +304,87 @@ class ModuleController extends Controller
             ->with('success', 'Content uploaded to module successfully!');
     }
 
+    public function update(Request $request, Module $module)
+    {
+        $user = Auth::user();
+        abort_unless($user && ($user->isTeacher() || $user->role === 'admin'), 403);
+
+        if ($user->role !== 'admin') {
+            abort_unless($user->ownedClasses->contains($module->class_id), 403);
+        }
+
+        $validated = $request->validate([
+            'title'             => 'required|string|max:255',
+            'description'       => 'nullable|string|max:5000',
+            'module_section_id' => 'nullable|exists:module_sections,id',
+            'file'              => 'nullable|file|max:51200',
+        ]);
+
+        $updateData = [
+            'title' => trim($validated['title']),
+        ];
+
+        if (Schema::hasColumn('modules', 'description')) {
+            $updateData['description'] = filled($validated['description'] ?? null)
+                ? trim((string) $validated['description'])
+                : null;
+        }
+
+        if (Schema::hasColumn('modules', 'module_section_id')) {
+            $sectionId = null;
+            if ($request->filled('module_section_id')) {
+                $section = ModuleSection::where('id', (int) $validated['module_section_id'])
+                    ->where('class_id', $module->class_id)
+                    ->first();
+                $sectionId = $section?->id;
+            }
+            $updateData['module_section_id'] = $sectionId;
+        }
+
+        if ($request->hasFile('file') && $request->file('file')->isValid()) {
+            $newFile = $request->file('file');
+            $disk = $this->activeDisk();
+
+            try {
+                $newPath = $newFile->store('modules', $disk);
+                if (!$newPath) {
+                    throw new \RuntimeException('Storage returned an empty path.');
+                }
+            } catch (\Throwable $e) {
+                $reason = $e->getPrevious()?->getMessage() ?? $e->getMessage();
+                return back()->withErrors(['file' => 'Upload failed (' . $disk . '): ' . $reason])->withInput();
+            }
+
+            $oldPath = (string) ($module->file_path ?? '');
+            if ($oldPath !== '') {
+                $sharedWithAnnouncement = Schema::hasTable('announcements')
+                    && Announcement::where('file_path', $oldPath)->exists();
+
+                if (!$sharedWithAnnouncement) {
+                    $oldDisk = $this->resolveDiskForPath($oldPath);
+                    if ($oldDisk) {
+                        try {
+                            Storage::disk($oldDisk)->delete($oldPath);
+                        } catch (\Throwable $e) {
+                            Log::warning("Failed deleting replaced module file [{$oldPath}]: " . $e->getMessage());
+                        }
+                    }
+                }
+            }
+
+            $updateData['file_path'] = $newPath;
+            $updateData['file_name'] = $newFile->getClientOriginalName();
+            $updateData['file_type'] = strtolower($newFile->getClientOriginalExtension() ?: 'file');
+            $updateData['file_size'] = $newFile->getSize();
+        }
+
+        $module->update($updateData);
+
+        return redirect()
+            ->route('subjects.show', ['classroom' => $module->class_id, 'tab' => 'modules'])
+            ->with('success', 'Module item updated successfully!');
+    }
+
     public function read(Module $module)
     {
         $this->authorizeModuleAccess($module);
@@ -395,7 +477,16 @@ class ModuleController extends Controller
         $classId = $module->class_id;
         $disk = $this->resolveDiskForPath($module->file_path);
         if ($disk) {
-            Storage::disk($disk)->delete($module->file_path);
+            $sharedWithAnnouncement = Schema::hasTable('announcements')
+                && Announcement::where('file_path', $module->file_path)->exists();
+
+            if (!$sharedWithAnnouncement) {
+                try {
+                    Storage::disk($disk)->delete($module->file_path);
+                } catch (\Throwable $e) {
+                    Log::warning("Failed deleting module file [{$module->file_path}]: " . $e->getMessage());
+                }
+            }
         }
 
         $module->delete();

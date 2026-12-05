@@ -49,6 +49,28 @@ class AssignmentController extends Controller
         return null;
     }
 
+    protected function collectUploadedFiles(Request $request, array $keys = ['files', 'file', 'attachments', 'attachment']): array
+    {
+        $uploaded = [];
+
+        foreach ($keys as $key) {
+            if ($request->hasFile($key)) {
+                $val = $request->file($key);
+                if (is_array($val)) {
+                    foreach ($val as $item) {
+                        if ($item && $item->isValid()) {
+                            $uploaded[] = $item;
+                        }
+                    }
+                } elseif ($val && $val->isValid()) {
+                    $uploaded[] = $val;
+                }
+            }
+        }
+
+        return $uploaded;
+    }
+
     public function index(Request $request)
     {
         $user = Auth::user();
@@ -148,7 +170,6 @@ class AssignmentController extends Controller
                 };
             }
 
-            // Teacher filters
             $ungraded = $item->submissions->whereNull('score')->count();
             return match ($filter) {
                 'needs_grading' => $ungraded > 0,
@@ -172,32 +193,42 @@ class AssignmentController extends Controller
         abort_unless($user->isTeacher() || $user->isAdmin(), 403);
 
         $validated = $request->validate([
-            'class_id'   => 'required|integer|exists:classes,id',
-            'title'      => 'required|string|max:255',
-            'content'    => 'nullable|string|max:5000',
-            'points'     => 'required|integer|min:5|max:5000',
-            'due_at'     => 'nullable|date',
-            'attachment' => 'nullable|file|max:51200',
+            'class_id'      => 'required|integer|exists:classes,id',
+            'title'         => 'required|string|max:255',
+            'content'       => 'nullable|string|max:5000',
+            'points'        => 'required|integer|min:5|max:5000',
+            'max_attempts'  => 'nullable|integer|min:1|max:20',
+            'due_at'        => 'nullable|date',
+            'attachment'    => 'nullable|file|max:51200',
+            'attachments'   => 'nullable|array|max:20',
+            'attachments.*' => 'file|max:51200',
+            'files'         => 'nullable|array|max:20',
+            'files.*'       => 'file|max:51200',
         ]);
 
         $classroom = Classroom::where('id', $validated['class_id'])
             ->when(!$user->isAdmin(), fn ($q) => $q->where('teacher_id', $user->id))
             ->firstOrFail();
 
-        $filePath = null;
-        $fileName = null;
-        $fileType = null;
-        $fileSize = null;
+        $uploadedFiles = $this->collectUploadedFiles($request);
+        $storedAttachments = [];
+        $disk = $this->activeDisk();
 
-        if ($request->hasFile('attachment')) {
-            $file = $request->file('attachment');
-            $filePath = $file->store('class_announcements', $this->activeDisk());
-            $fileName = $file->getClientOriginalName();
-            $fileType = $file->getClientMimeType();
-            $fileSize = $file->getSize();
+        foreach ($uploadedFiles as $file) {
+            $path = $file->store('class_announcements', $disk);
+            if ($path) {
+                $storedAttachments[] = [
+                    'path' => $path,
+                    'name' => $file->getClientOriginalName(),
+                    'type' => strtolower($file->getClientOriginalExtension() ?: 'file'),
+                    'size' => (int) $file->getSize(),
+                ];
+            }
         }
 
-        $announcement = Announcement::create([
+        $first = $storedAttachments[0] ?? null;
+
+        $createData = [
             'class_id'   => $classroom->id,
             'teacher_id' => $user->id,
             'type'       => 'assignment',
@@ -205,11 +236,21 @@ class AssignmentController extends Controller
             'content'    => trim((string) ($validated['content'] ?? '')),
             'points'     => (int) $validated['points'],
             'due_at'     => $validated['due_at'] ?? null,
-            'file_path'  => $filePath,
-            'file_name'  => $fileName,
-            'file_type'  => $fileType,
-            'file_size'  => $fileSize,
-        ]);
+            'file_path'  => $first['path'] ?? null,
+            'file_name'  => $first['name'] ?? null,
+            'file_type'  => $first['type'] ?? null,
+            'file_size'  => $first['size'] ?? null,
+        ];
+
+        if (Schema::hasColumn('announcements', 'max_attempts')) {
+            $createData['max_attempts'] = max(1, (int) ($validated['max_attempts'] ?? 3));
+        }
+
+        if (!empty($storedAttachments) && Schema::hasColumn('announcements', 'attachments')) {
+            $createData['attachments'] = $storedAttachments;
+        }
+
+        $announcement = Announcement::create($createData);
 
         return redirect()
             ->route('assignments.show', $announcement->id)
@@ -251,67 +292,80 @@ class AssignmentController extends Controller
         abort_unless($announcement->type === 'assignment', 404);
         abort_unless($user->joinedClasses->contains($announcement->class_id), 403);
 
+        // Strict deadline enforcement: block uploads once due_at has passed
+        if ($announcement->due_at && $announcement->due_at->isPast()) {
+            return back()->with(
+                'error',
+                '🔒 Submission closed. The deadline (' . $announcement->due_at->format('M d, Y g:i A') . ') has already passed.'
+            );
+        }
+
         $request->validate([
             'answer_text' => 'nullable|string|max:5000',
             'file'        => 'nullable|file|max:51200',
+            'files'       => 'nullable|array|max:20',
+            'files.*'     => 'file|max:51200',
         ]);
 
-        if (empty(trim((string) $request->answer_text)) && !$request->hasFile('file')) {
-            return back()->with('error', 'Please type your answer or attach a file before turning in.');
+        $uploadedFiles = $this->collectUploadedFiles($request, ['files', 'file']);
+
+        if (empty(trim((string) $request->answer_text)) && empty($uploadedFiles)) {
+            return back()->with('error', 'Please type your answer or attach at least one file before turning in.');
         }
 
-        $existing = AssignmentSubmission::where('announcement_id', $announcement->id)
+        $alreadyGraded = AssignmentSubmission::where('announcement_id', $announcement->id)
             ->where('student_id', $user->id)
-            ->first();
+            ->whereNotNull('score')
+            ->exists();
 
-        if ($existing && $existing->score !== null) {
+        if ($alreadyGraded) {
             return back()->with('error', 'This assignment has already been graded by your teacher.');
         }
 
-        $filePath = $existing?->file_path;
-        $fileName = $existing?->file_name;
-
-        if ($request->hasFile('file')) {
-            $oldDisk = $this->resolveDiskForPath($filePath);
-            if ($oldDisk) {
-                Storage::disk($oldDisk)->delete($filePath);
-            }
-            $file = $request->file('file');
-            $filePath = $file->store('assignment_submissions', $this->activeDisk());
-            $fileName = $file->getClientOriginalName();
-        }
-        $maxAttempts = (int) ($announcement->max_attempts ?? 3);
-        if ($maxAttempts < 1) {
-            $maxAttempts = 1;
-        }
+        $maxAttempts = max(1, (int) ($announcement->max_attempts ?? 3));
 
         $previousAttempts = AssignmentSubmission::where('announcement_id', $announcement->id)
-            ->where('student_id', Auth::id())
+            ->where('student_id', $user->id)
             ->count();
 
         if ($previousAttempts >= $maxAttempts) {
             return back()->with('error', "You have reached the maximum allowed attempts ({$maxAttempts}) for this assignment.");
         }
 
+        $storedAttachments = [];
+        $disk = $this->activeDisk();
+
+        foreach ($uploadedFiles as $file) {
+            $storedPath = $file->store('assignment_submissions', $disk);
+            if ($storedPath) {
+                $storedAttachments[] = [
+                    'path' => $storedPath,
+                    'name' => $file->getClientOriginalName(),
+                    'type' => strtolower($file->getClientOriginalExtension() ?: 'file'),
+                    'size' => (int) $file->getSize(),
+                ];
+            }
+        }
+
+        $first = $storedAttachments[0] ?? null;
         $nextAttemptNumber = $previousAttempts + 1;
 
-
-        AssignmentSubmission::create([
-
-
+        $submissionData = [
             'announcement_id' => $announcement->id,
-
-
-            'student_id'      => Auth::id(),
-
-
+            'student_id'      => $user->id,
             'attempt_number'  => $nextAttemptNumber,
-                'answer_text'  => trim((string) $request->answer_text),
-                'file_path'    => $filePath,
-                'file_name'    => $fileName,
-                'submitted_at' => now(),
-            ]
-        );
+            'answer_text'     => trim((string) $request->answer_text),
+            'file_path'       => $first['path'] ?? null,
+            'file_name'       => $first['name'] ?? null,
+            'file_size'       => $first['size'] ?? null,
+            'submitted_at'    => now(),
+        ];
+
+        if (!empty($storedAttachments) && Schema::hasColumn('assignment_submissions', 'attachments')) {
+            $submissionData['attachments'] = $storedAttachments;
+        }
+
+        AssignmentSubmission::create($submissionData);
 
         return back()->with('success', '🎉 Assignment turned in! Great job!');
     }
@@ -364,11 +418,11 @@ class AssignmentController extends Controller
         return back()->with('success', "⭐ Graded {$studentName} ({$validated['score']} / {$maxPoints} XP)!");
     }
 
-    public function downloadSubmission(AssignmentSubmission $submission)
+    public function downloadSubmission(Request $request, AssignmentSubmission $submission)
     {
         $user = Auth::user();
         $assignment = $submission->assignment;
-        abort_unless($assignment && $submission->file_path, 404);
+        abort_unless($assignment, 404);
 
         $canAccess = $user->isAdmin()
             || ($user->isStudent() && $submission->student_id === $user->id)
@@ -376,10 +430,16 @@ class AssignmentController extends Controller
 
         abort_unless($canAccess, 403);
 
-        $disk = $this->resolveDiskForPath($submission->file_path);
+        $files = $submission->all_files;
+        $index = max(0, (int) $request->query('file', 0));
+        $target = $files[$index] ?? $files[0] ?? null;
+
+        abort_unless($target && !empty($target['path']), 404);
+
+        $disk = $this->resolveDiskForPath($target['path']);
         abort_unless($disk, 404);
 
-        return Storage::disk($disk)->download($submission->file_path, $submission->file_name ?? 'submission');
+        return Storage::disk($disk)->download($target['path'], $target['name'] ?? 'submission');
     }
 
     /**
@@ -476,7 +536,6 @@ class AssignmentController extends Controller
             ];
         }
 
-        // Student metrics
         $classIds = $user->joinedClasses()->pluck('classes.id');
         if ($classId) {
             $classIds = $classIds->filter(fn ($id) => (int) $id === $classId);

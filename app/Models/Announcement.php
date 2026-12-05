@@ -18,6 +18,7 @@ class Announcement extends Model
         'file_name',
         'file_type',
         'file_size',
+        'attachments',
         'video_url',
         'quiz_id',
         'module_id',
@@ -29,6 +30,7 @@ class Announcement extends Model
     ];
 
     protected $casts = [
+        'attachments'  => 'array',
         'due_at'       => 'datetime',
         'points'       => 'integer',
         'max_attempts' => 'integer',
@@ -87,6 +89,47 @@ class Announcement extends Model
     public function submissions()
     {
         return $this->hasMany(AssignmentSubmission::class, 'announcement_id');
+    }
+
+    /**
+     * Returns all attached files as a normalized array, falling back to legacy single-file columns.
+     */
+    public function getAllFilesAttribute(): array
+    {
+        $items = is_array($this->attachments) ? $this->attachments : [];
+
+        if (!empty($items)) {
+            return array_values(array_filter(array_map(function ($item) {
+                if (!is_array($item) || empty($item['path'])) {
+                    return null;
+                }
+                $name = (string) ($item['name'] ?? basename($item['path']));
+                $type = strtolower((string) ($item['type'] ?? pathinfo($name, PATHINFO_EXTENSION) ?: 'file'));
+
+                return [
+                    'path'      => (string) $item['path'],
+                    'name'      => $name,
+                    'type'      => $type,
+                    'size'      => (int) ($item['size'] ?? 0),
+                    'module_id' => isset($item['module_id']) ? (int) $item['module_id'] : null,
+                ];
+            }, $items)));
+        }
+
+        if (!empty($this->file_path)) {
+            $name = (string) ($this->file_name ?? basename($this->file_path));
+            $type = strtolower((string) ($this->file_type ?: pathinfo($name, PATHINFO_EXTENSION) ?: 'file'));
+
+            return [[
+                'path'      => (string) $this->file_path,
+                'name'      => $name,
+                'type'      => $type,
+                'size'      => (int) ($this->file_size ?? 0),
+                'module_id' => $this->module_id ? (int) $this->module_id : null,
+            ]];
+        }
+
+        return [];
     }
 
     public function getAllowedExtensionsListAttribute(): array

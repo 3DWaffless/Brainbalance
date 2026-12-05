@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -343,6 +344,21 @@ class QuizController extends Controller
         }
 
         return view('quiz.index', compact('quizzes', 'hasClasses'));
+    }
+
+    public function results(Request $request)
+    {
+        $attemptId = $request->query('attempt') ?? $request->query('attempt_id');
+
+        if ($attemptId && Route::has('quiz.review')) {
+            return redirect()->route('quiz.review', ['attempt' => $attemptId]);
+        }
+
+        if (Route::has('quiz.history')) {
+            return redirect()->route('quiz.history');
+        }
+
+        return redirect()->route('quiz.index');
     }
 
     public function history(Request $request)

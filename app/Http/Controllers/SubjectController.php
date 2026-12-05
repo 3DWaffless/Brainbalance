@@ -99,6 +99,28 @@ class SubjectController extends Controller
         };
     }
 
+    protected function collectUploadedFiles(Request $request): array
+    {
+        $uploaded = [];
+
+        if ($request->hasFile('files')) {
+            foreach ((array) $request->file('files') as $file) {
+                if ($file && $file->isValid()) {
+                    $uploaded[] = $file;
+                }
+            }
+        }
+
+        if ($request->hasFile('file')) {
+            $single = $request->file('file');
+            if ($single && $single->isValid()) {
+                $uploaded[] = $single;
+            }
+        }
+
+        return $uploaded;
+    }
+
     public function index()
     {
         $user = Auth::user();
@@ -244,13 +266,17 @@ class SubjectController extends Controller
             'title'             => 'nullable|string|max:255',
             'content'           => 'nullable|string|max:5000',
             'module_section_id' => 'nullable|integer',
+            'file'              => 'nullable|file|max:51200',
+            'files'             => 'nullable|array|max:20',
+            'files.*'           => 'file|max:51200',
         ];
 
         if ($type === 'text') {
             $rules['content'] = 'required|string|max:5000';
         } elseif ($type === 'file') {
-            $rules['title'] = 'required|string|max:255';
-            $rules['file']  = 'required|file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv|max:51200';
+            $rules['title']   = 'required|string|max:255';
+            $rules['files.*'] = 'file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
+            $rules['file']    = 'nullable|file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
         } elseif ($type === 'video') {
             $rules['title']      = 'required|string|max:255';
             $rules['video_file'] = 'nullable|file|mimes:mp4,webm,ogg,mov,avi,mkv|max:51200';
@@ -258,14 +284,20 @@ class SubjectController extends Controller
         } elseif ($type === 'quiz') {
             $rules['quiz_id'] = 'required|exists:quizzes,id';
         } elseif ($type === 'assignment') {
-            $rules['title']   = 'required|string|max:255';
-            $rules['content'] = 'required|string|max:5000';
-            $rules['due_at']  = 'required|date';
-            $rules['points']  = 'nullable|integer|min:1|max:5000';
-            $rules['file']    = 'nullable|file|max:51200';
+            $rules['title']        = 'required|string|max:255';
+            $rules['content']      = 'required|string|max:5000';
+            $rules['due_at']       = 'required|date';
+            $rules['points']       = 'nullable|integer|min:1|max:5000';
+            $rules['max_attempts'] = 'nullable|integer|min:1|max:20';
         }
 
         $validated = $request->validate($rules);
+
+        $uploadedFiles = $this->collectUploadedFiles($request);
+
+        if ($type === 'file' && empty($uploadedFiles)) {
+            return back()->withErrors(['files' => 'Please add at least one file for this learning material.'])->withInput();
+        }
 
         if ($type === 'video' && !$request->hasFile('video_file') && empty(trim((string) $request->video_url))) {
             return back()->withErrors(['video_url' => 'Please upload a video file or paste a video link.'])->withInput();
@@ -286,34 +318,62 @@ class SubjectController extends Controller
             $data['module_section_id'] = $moduleSectionId;
         }
 
+        $storedAttachments = [];
+
         try {
-            if ($type === 'file' && $request->hasFile('file')) {
-                $file = $request->file('file');
-                $path = $file->store('modules', $disk);
-                if (!$path) {
-                    throw new \RuntimeException('Storage returned an empty path.');
+            if (in_array($type, ['text', 'file', 'assignment'], true) && !empty($uploadedFiles)) {
+                $folder = $type === 'assignment' ? 'assignments' : 'modules';
+                $totalFiles = count($uploadedFiles);
+
+                foreach ($uploadedFiles as $idx => $file) {
+                    $path = $file->store($folder, $disk);
+                    if (!$path) {
+                        throw new \RuntimeException('Storage returned an empty path.');
+                    }
+
+                    $ext = strtolower($file->getClientOriginalExtension() ?: 'file');
+                    $origName = $file->getClientOriginalName();
+                    $size = (int) $file->getSize();
+                    $moduleId = null;
+
+                    if ($type === 'file') {
+                        $modTitle = $totalFiles > 1
+                            ? trim((string) $validated['title']) . ' — ' . pathinfo($origName, PATHINFO_FILENAME)
+                            : trim((string) $validated['title']);
+
+                        $moduleAttrs = [
+                            'class_id'  => $classroom->id,
+                            'title'     => $modTitle,
+                            'file_name' => $origName,
+                            'file_path' => $path,
+                            'file_type' => $ext,
+                            'file_size' => $size,
+                        ];
+                        if ($moduleSectionId && Schema::hasColumn('modules', 'module_section_id')) {
+                            $moduleAttrs['module_section_id'] = $moduleSectionId;
+                        }
+
+                        $module = Module::create($moduleAttrs);
+                        $moduleId = $module->id;
+                    }
+
+                    $storedAttachments[] = [
+                        'path'      => $path,
+                        'name'      => $origName,
+                        'type'      => $ext,
+                        'size'      => $size,
+                        'module_id' => $moduleId,
+                    ];
                 }
-                $ext = strtolower($file->getClientOriginalExtension() ?: 'file');
 
-                $moduleAttrs = [
-                    'class_id'  => $classroom->id,
-                    'title'     => $validated['title'],
-                    'file_name' => $file->getClientOriginalName(),
-                    'file_path' => $path,
-                    'file_type' => $ext,
-                    'file_size' => $file->getSize(),
-                ];
-                if ($moduleSectionId && Schema::hasColumn('modules', 'module_section_id')) {
-                    $moduleAttrs['module_section_id'] = $moduleSectionId;
+                $first = $storedAttachments[0];
+                $data['file_path'] = $first['path'];
+                $data['file_name'] = $first['name'];
+                $data['file_type'] = $first['type'];
+                $data['file_size'] = $first['size'];
+                if (!empty($first['module_id'])) {
+                    $data['module_id'] = $first['module_id'];
                 }
-
-                $module = Module::create($moduleAttrs);
-
-                $data['file_path'] = $path;
-                $data['file_name'] = $file->getClientOriginalName();
-                $data['file_type'] = $ext;
-                $data['file_size'] = $file->getSize();
-                $data['module_id'] = $module->id;
             }
 
             if ($type === 'video') {
@@ -363,33 +423,29 @@ class SubjectController extends Controller
             if ($type === 'assignment') {
                 $data['due_at'] = $validated['due_at'];
                 $data['points'] = $validated['points'] ?? 100;
-
-                if ($request->hasFile('file')) {
-                    $file = $request->file('file');
-                    $path = $file->store('assignments', $disk);
-                    if (!$path) {
-                        throw new \RuntimeException('Storage returned an empty path.');
-                    }
-                    $data['file_path'] = $path;
-                    $data['file_name'] = $file->getClientOriginalName();
-                    $data['file_type'] = strtolower($file->getClientOriginalExtension() ?: 'file');
-                    $data['file_size'] = $file->getSize();
+                if (Schema::hasColumn('announcements', 'max_attempts')) {
+                    $data['max_attempts'] = max(1, (int) ($validated['max_attempts'] ?? 3));
                 }
+            }
+
+            if (!empty($storedAttachments) && Schema::hasColumn('announcements', 'attachments')) {
+                $data['attachments'] = $storedAttachments;
             }
         } catch (\Throwable $e) {
             $reason = $e->getPrevious()?->getMessage() ?? $e->getMessage();
             Log::error("Announcement upload failed on [{$disk}]: " . $reason, ['exception' => $e]);
 
             return back()
-                ->withErrors(['file' => 'Upload failed (' . $disk . '): ' . $reason])
+                ->withErrors(['files' => 'Upload failed (' . $disk . '): ' . $reason])
                 ->withInput();
         }
 
         Announcement::create($data);
 
+        $fileCount = count($storedAttachments);
         $messages = [
-            'text'       => 'Announcement posted to class!',
-            'file'       => 'Document material posted to class!',
+            'text'       => $fileCount > 1 ? "Announcement with {$fileCount} files posted to class!" : 'Announcement posted to class!',
+            'file'       => $fileCount > 1 ? "{$fileCount} learning materials posted to class!" : 'Document material posted to class!',
             'video'      => 'Video lesson posted to class!',
             'quiz'       => 'Quiz quest posted to class!',
             'assignment' => 'Assignment posted and added to student Assignment tabs!',
@@ -398,22 +454,246 @@ class SubjectController extends Controller
         return back()->with('success', $messages[$type] ?? 'Posted to class!');
     }
 
-    public function viewAttachment(Announcement $announcement)
+    public function updateAnnouncement(Request $request, Announcement $announcement)
+    {
+        $user = Auth::user();
+        abort_unless(
+            $user && (($user->isTeacher() && ($announcement->teacher_id === $user->id || $user->ownedClasses->contains($announcement->class_id))) || $user->role === 'admin'),
+            403
+        );
+
+        $type = strtolower((string) ($announcement->type ?? 'text'));
+
+        $rules = [
+            'title'                => in_array($type, ['file', 'assignment', 'video'], true) ? 'required|string|max:255' : 'nullable|string|max:255',
+            'content'              => 'required|string|max:5000',
+            'remove_attachments'   => 'nullable|array',
+            'remove_attachments.*' => 'string',
+            'file'                 => 'nullable|file|max:51200',
+            'files'                => 'nullable|array|max:20',
+            'files.*'              => 'file|max:51200',
+        ];
+
+        if ($type === 'file') {
+            $rules['files.*'] = 'file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
+            $rules['file']    = 'nullable|file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
+        } elseif ($type === 'video') {
+            $rules['video_url']  = 'nullable|url|max:1000';
+            $rules['video_file'] = 'nullable|file|mimes:mp4,webm,ogg,mov,avi,mkv|max:51200';
+        } elseif ($type === 'assignment') {
+            $rules['due_at']       = 'required|date';
+            $rules['points']       = 'nullable|integer|min:1|max:5000';
+            $rules['max_attempts'] = 'nullable|integer|min:1|max:20';
+        }
+
+        $validated = $request->validate($rules);
+
+        $removePaths = array_map('strval', (array) ($validated['remove_attachments'] ?? []));
+        $existingFiles = $announcement->all_files;
+        $keptFiles = [];
+
+        foreach ($existingFiles as $item) {
+            $itemPath = (string) ($item['path'] ?? '');
+            if ($itemPath !== '' && in_array($itemPath, $removePaths, true)) {
+                if (!empty($item['module_id'])) {
+                    $module = Module::find($item['module_id']);
+                    if ($module) {
+                        $modDisk = $this->resolveDiskForPath($module->file_path);
+                        if ($modDisk) {
+                            try {
+                                Storage::disk($modDisk)->delete($module->file_path);
+                            } catch (\Throwable $e) {
+                                Log::warning("Failed deleting removed module file [{$module->file_path}]: " . $e->getMessage());
+                            }
+                        }
+                        $module->delete();
+                        continue;
+                    }
+                }
+
+                $attDisk = $this->resolveDiskForPath($itemPath);
+                if ($attDisk) {
+                    try {
+                        Storage::disk($attDisk)->delete($itemPath);
+                    } catch (\Throwable $e) {
+                        Log::warning("Failed deleting removed attachment [{$itemPath}]: " . $e->getMessage());
+                    }
+                }
+                continue;
+            }
+
+            $keptFiles[] = $item;
+        }
+
+        $disk = $this->activeDisk();
+        $newUploaded = $this->collectUploadedFiles($request);
+
+        try {
+            if (!empty($newUploaded)) {
+                $folder = $type === 'assignment' ? 'assignments' : 'modules';
+
+                foreach ($newUploaded as $file) {
+                    $path = $file->store($folder, $disk);
+                    if (!$path) {
+                        throw new \RuntimeException('Storage returned an empty path.');
+                    }
+
+                    $ext = strtolower($file->getClientOriginalExtension() ?: 'file');
+                    $origName = $file->getClientOriginalName();
+                    $size = (int) $file->getSize();
+                    $moduleId = null;
+
+                    if ($type === 'file') {
+                        $modTitle = filled($validated['title'] ?? null)
+                            ? trim((string) $validated['title']) . ' — ' . pathinfo($origName, PATHINFO_FILENAME)
+                            : pathinfo($origName, PATHINFO_FILENAME);
+
+                        $moduleAttrs = [
+                            'class_id'  => $announcement->class_id,
+                            'title'     => $modTitle,
+                            'file_name' => $origName,
+                            'file_path' => $path,
+                            'file_type' => $ext,
+                            'file_size' => $size,
+                        ];
+                        if (!empty($announcement->module_section_id) && Schema::hasColumn('modules', 'module_section_id')) {
+                            $moduleAttrs['module_section_id'] = $announcement->module_section_id;
+                        }
+
+                        $module = Module::create($moduleAttrs);
+                        $moduleId = $module->id;
+                    }
+
+                    $keptFiles[] = [
+                        'path'      => $path,
+                        'name'      => $origName,
+                        'type'      => $ext,
+                        'size'      => $size,
+                        'module_id' => $moduleId,
+                    ];
+                }
+            }
+
+            if ($type === 'video' && $request->hasFile('video_file') && $request->file('video_file')->isValid()) {
+                $video = $request->file('video_file');
+                $vPath = $video->store('modules', $disk);
+                if (!$vPath) {
+                    throw new \RuntimeException('Storage returned an empty path.');
+                }
+                $vExt = strtolower($video->getClientOriginalExtension() ?: 'mp4');
+
+                foreach ($keptFiles as $oldItem) {
+                    if (!empty($oldItem['module_id']) && ($oldMod = Module::find($oldItem['module_id']))) {
+                        $oldDisk = $this->resolveDiskForPath($oldMod->file_path);
+                        if ($oldDisk) {
+                            Storage::disk($oldDisk)->delete($oldMod->file_path);
+                        }
+                        $oldMod->delete();
+                    } elseif (!empty($oldItem['path']) && ($oldDisk = $this->resolveDiskForPath($oldItem['path']))) {
+                        Storage::disk($oldDisk)->delete($oldItem['path']);
+                    }
+                }
+
+                $moduleAttrs = [
+                    'class_id'  => $announcement->class_id,
+                    'title'     => trim((string) ($validated['title'] ?? $announcement->title)),
+                    'file_name' => $video->getClientOriginalName(),
+                    'file_path' => $vPath,
+                    'file_type' => $vExt,
+                    'file_size' => $video->getSize(),
+                ];
+                if (!empty($announcement->module_section_id) && Schema::hasColumn('modules', 'module_section_id')) {
+                    $moduleAttrs['module_section_id'] = $announcement->module_section_id;
+                }
+                $module = Module::create($moduleAttrs);
+
+                $keptFiles = [[
+                    'path'      => $vPath,
+                    'name'      => $video->getClientOriginalName(),
+                    'type'      => $vExt,
+                    'size'      => (int) $video->getSize(),
+                    'module_id' => $module->id,
+                ]];
+            }
+        } catch (\Throwable $e) {
+            $reason = $e->getPrevious()?->getMessage() ?? $e->getMessage();
+            Log::error("Announcement update failed on [{$disk}]: " . $reason, ['exception' => $e]);
+
+            return back()
+                ->withErrors(['files' => 'Update failed (' . $disk . '): ' . $reason])
+                ->withInput();
+        }
+
+        // Keep linked Module title synced when a single learning material is renamed
+        if ($type === 'file' && count($keptFiles) === 1 && !empty($keptFiles[0]['module_id']) && filled($validated['title'] ?? null)) {
+            $linkedModule = Module::find($keptFiles[0]['module_id']);
+            if ($linkedModule) {
+                $linkedModule->update(['title' => trim((string) $validated['title'])]);
+            }
+        }
+
+        $first = $keptFiles[0] ?? null;
+
+        $updateData = [
+            'title'     => filled($validated['title'] ?? null) ? trim((string) $validated['title']) : null,
+            'content'   => trim((string) $validated['content']),
+            'file_path' => $first['path'] ?? null,
+            'file_name' => $first['name'] ?? null,
+            'file_type' => $first['type'] ?? null,
+            'file_size' => $first['size'] ?? null,
+        ];
+
+        if (Schema::hasColumn('announcements', 'module_id')) {
+            $updateData['module_id'] = $first['module_id'] ?? null;
+        }
+
+        if ($type === 'video') {
+            $updateData['video_url'] = filled($validated['video_url'] ?? null)
+                ? trim((string) $validated['video_url'])
+                : null;
+        }
+
+        if ($type === 'assignment') {
+            $updateData['due_at'] = $validated['due_at'];
+            $updateData['points'] = $validated['points'] ?? ($announcement->points ?? 100);
+            if (Schema::hasColumn('announcements', 'max_attempts')) {
+                $updateData['max_attempts'] = max(1, (int) ($validated['max_attempts'] ?? $announcement->max_attempts ?? 3));
+            }
+        }
+
+        if (Schema::hasColumn('announcements', 'attachments')) {
+            $updateData['attachments'] = $keptFiles;
+        }
+
+        $announcement->update($updateData);
+
+        return redirect()
+            ->route('subjects.show', ['classroom' => $announcement->class_id, 'tab' => 'stream'])
+            ->with('success', '✅ Post updated successfully!');
+    }
+
+    public function viewAttachment(Request $request, Announcement $announcement)
     {
         $this->authorizeAnnouncementAccess($announcement);
 
-        $disk = $this->resolveDiskForPath($announcement->file_path);
+        $files = $announcement->all_files;
+        $index = max(0, (int) $request->query('file', 0));
+        $target = $files[$index] ?? $files[0] ?? null;
+
+        abort_unless($target && !empty($target['path']), 404);
+
+        $disk = $this->resolveDiskForPath($target['path']);
         abort_unless($disk, 404);
 
-        $ext = strtolower($announcement->file_type ?: pathinfo((string) $announcement->file_name, PATHINFO_EXTENSION));
+        $ext = strtolower($target['type'] ?: pathinfo((string) $target['name'], PATHINFO_EXTENSION));
         $isVideo = in_array($ext, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true);
 
-        if ($disk === 'supabase' && $isVideo && ($publicUrl = $this->supabasePublicUrl($announcement->file_path))) {
+        if ($disk === 'supabase' && $isVideo && ($publicUrl = $this->supabasePublicUrl($target['path']))) {
             return redirect()->away($publicUrl);
         }
 
-        $fileName = $announcement->file_name ?? 'attachment';
-        $contents = Storage::disk($disk)->get($announcement->file_path);
+        $fileName = $target['name'] ?? 'attachment';
+        $contents = Storage::disk($disk)->get($target['path']);
 
         return response($contents, 200, [
             'Content-Type'        => $this->detectMimeType($ext),
@@ -422,14 +702,20 @@ class SubjectController extends Controller
         ]);
     }
 
-    public function downloadAttachment(Announcement $announcement)
+    public function downloadAttachment(Request $request, Announcement $announcement)
     {
         $this->authorizeAnnouncementAccess($announcement);
 
-        $disk = $this->resolveDiskForPath($announcement->file_path);
+        $files = $announcement->all_files;
+        $index = max(0, (int) $request->query('file', 0));
+        $target = $files[$index] ?? $files[0] ?? null;
+
+        abort_unless($target && !empty($target['path']), 404);
+
+        $disk = $this->resolveDiskForPath($target['path']);
         abort_unless($disk, 404);
 
-        return Storage::disk($disk)->download($announcement->file_path, $announcement->file_name ?? 'attachment');
+        return Storage::disk($disk)->download($target['path'], $target['name'] ?? 'attachment');
     }
 
     public function destroyAnnouncement(Announcement $announcement)
@@ -437,7 +723,31 @@ class SubjectController extends Controller
         $user = Auth::user();
         abort_unless(($user->isTeacher() && $announcement->teacher_id === $user->id) || $user->role === 'admin', 403);
 
-        if ($announcement->module_id) {
+        $deletedModuleIds = [];
+
+        foreach ($announcement->all_files as $fileItem) {
+            if (!empty($fileItem['module_id'])) {
+                $module = Module::find($fileItem['module_id']);
+                if ($module) {
+                    $deletedModuleIds[] = $module->id;
+                    $modDisk = $this->resolveDiskForPath($module->file_path);
+                    if ($modDisk) {
+                        Storage::disk($modDisk)->delete($module->file_path);
+                    }
+                    $module->delete();
+                    continue;
+                }
+            }
+
+            if (!empty($fileItem['path'])) {
+                $attDisk = $this->resolveDiskForPath($fileItem['path']);
+                if ($attDisk) {
+                    Storage::disk($attDisk)->delete($fileItem['path']);
+                }
+            }
+        }
+
+        if ($announcement->module_id && !in_array((int) $announcement->module_id, $deletedModuleIds, true)) {
             $module = Module::find($announcement->module_id);
             if ($module) {
                 $modDisk = $this->resolveDiskForPath($module->file_path);
@@ -445,11 +755,6 @@ class SubjectController extends Controller
                     Storage::disk($modDisk)->delete($module->file_path);
                 }
                 $module->delete();
-            }
-        } elseif ($announcement->file_path) {
-            $attDisk = $this->resolveDiskForPath($announcement->file_path);
-            if ($attDisk) {
-                Storage::disk($attDisk)->delete($announcement->file_path);
             }
         }
 

@@ -280,6 +280,29 @@ class ClassroomController extends Controller
         return back()->with('success', "Declined enrollment request from {$student->first_name} {$student->last_name}.");
     }
 
+    public function removeStudent(Classroom $classroom, User $student)
+    {
+        $this->authorizeClassroomOwner($classroom);
+
+        $classroom->students()->detach($student->id);
+
+        $studentName = trim("{$student->first_name} {$student->last_name}") ?: 'Student';
+
+        return back()->with('success', "{$studentName} has been removed from {$classroom->name}.");
+    }
+
+    public function leave(Classroom $classroom)
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->isStudent(), 403);
+
+        $classroom->students()->detach($user->id);
+
+        return redirect()
+            ->route('subjects.index')
+            ->with('success', "You have left {$classroom->name}.");
+    }
+
     public function show(Classroom $classroom)
     {
         $user = Auth::user();

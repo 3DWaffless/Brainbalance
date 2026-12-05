@@ -52,6 +52,7 @@ Route::middleware('auth')->group(function () {
 
     // Unified Class Stream / Announcement Routes
     Route::post('/classes/{classroom}/announcements', [SubjectController::class, 'storeAnnouncement'])->name('announcements.store');
+    Route::put('/announcements/{announcement}', [SubjectController::class, 'updateAnnouncement'])->name('announcements.update');
     Route::get('/announcements/{announcement}/view', [SubjectController::class, 'viewAttachment'])
         ->middleware(TrackStudentClassActivity::class)
         ->name('announcements.view');
@@ -133,6 +134,7 @@ Route::middleware('auth')->group(function () {
     // Module Routes
     Route::get('/modules', [ModuleController::class, 'index'])->name('modules.index');
     Route::post('/modules', [ModuleController::class, 'store'])->name('modules.store');
+    Route::put('/modules/{module}', [ModuleController::class, 'update'])->name('modules.update');
     Route::get('/modules/{module}/read', [ModuleController::class, 'read'])->name('modules.read');
     Route::get('/modules/{module}/view', [ModuleController::class, 'view'])->name('modules.view');
     Route::get('/modules/{module}/download', [ModuleController::class, 'download'])->name('modules.download');
