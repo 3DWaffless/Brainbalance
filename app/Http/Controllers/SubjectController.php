@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Announcement;
+use App\Models\AssignmentSubmission;
 use App\Models\Classroom;
 use App\Models\Module;
 use App\Models\Quiz;
@@ -81,8 +82,8 @@ class SubjectController extends Controller
             'pptx'        => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
             'xls'         => 'application/vnd.ms-excel',
             'xlsx'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'txt'         => 'text/plain',
-            'csv'         => 'text/csv',
+            'txt', 'md'   => 'text/plain; charset=UTF-8',
+            'csv'         => 'text/csv; charset=UTF-8',
             'png'         => 'image/png',
             'jpg', 'jpeg' => 'image/jpeg',
             'gif'         => 'image/gif',
@@ -624,7 +625,6 @@ class SubjectController extends Controller
                 ->withInput();
         }
 
-        // Keep linked Module title synced when a single learning material is renamed
         if ($type === 'file' && count($keptFiles) === 1 && !empty($keptFiles[0]['module_id']) && filled($validated['title'] ?? null)) {
             $linkedModule = Module::find($keptFiles[0]['module_id']);
             if ($linkedModule) {
@@ -682,24 +682,7 @@ class SubjectController extends Controller
 
         abort_unless($target && !empty($target['path']), 404);
 
-        $disk = $this->resolveDiskForPath($target['path']);
-        abort_unless($disk, 404);
-
-        $ext = strtolower($target['type'] ?: pathinfo((string) $target['name'], PATHINFO_EXTENSION));
-        $isVideo = in_array($ext, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true);
-
-        if ($disk === 'supabase' && $isVideo && ($publicUrl = $this->supabasePublicUrl($target['path']))) {
-            return redirect()->away($publicUrl);
-        }
-
-        $fileName = $target['name'] ?? 'attachment';
-        $contents = Storage::disk($disk)->get($target['path']);
-
-        return response($contents, 200, [
-            'Content-Type'        => $this->detectMimeType($ext),
-            'Content-Length'      => strlen($contents),
-            'Content-Disposition' => 'inline; filename="' . addslashes($fileName) . '"',
-        ]);
+        return $this->streamFileInline($target['path'], $target['name'] ?? 'attachment', $target['type'] ?? null);
     }
 
     public function downloadAttachment(Request $request, Announcement $announcement)
@@ -716,6 +699,114 @@ class SubjectController extends Controller
         abort_unless($disk, 404);
 
         return Storage::disk($disk)->download($target['path'], $target['name'] ?? 'attachment');
+    }
+
+    /**
+     * View a student assignment submission file inline in the browser without downloading.
+     */
+    public function viewSubmission(Request $request, AssignmentSubmission $submission)
+    {
+        $this->authorizeSubmissionAccess($submission);
+
+        $files = $this->normalizeSubmissionFiles($submission);
+        $index = max(0, (int) $request->query('file', 0));
+        $target = $files[$index] ?? $files[0] ?? null;
+
+        abort_unless($target && !empty($target['path']), 404);
+
+        return $this->streamFileInline($target['path'], $target['name'] ?? 'submission', $target['type'] ?? null);
+    }
+
+    /**
+     * Download a student assignment submission file.
+     */
+    public function downloadSubmission(Request $request, AssignmentSubmission $submission)
+    {
+        $this->authorizeSubmissionAccess($submission);
+
+        $files = $this->normalizeSubmissionFiles($submission);
+        $index = max(0, (int) $request->query('file', 0));
+        $target = $files[$index] ?? $files[0] ?? null;
+
+        abort_unless($target && !empty($target['path']), 404);
+
+        $disk = $this->resolveDiskForPath($target['path']);
+        abort_unless($disk, 404);
+
+        return Storage::disk($disk)->download($target['path'], $target['name'] ?? 'submission');
+    }
+
+    protected function streamFileInline(string $path, string $fileName, ?string $rawType = null)
+    {
+        $disk = $this->resolveDiskForPath($path);
+        abort_unless($disk, 404);
+
+        $ext = strtolower($rawType ?: pathinfo($fileName, PATHINFO_EXTENSION));
+        $isVideo = in_array($ext, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true);
+        $isOffice = in_array($ext, ['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'], true);
+
+        if ($disk === 'supabase' && ($publicUrl = $this->supabasePublicUrl($path))) {
+            if ($isVideo) {
+                return redirect()->away($publicUrl);
+            }
+            if ($isOffice) {
+                return redirect()->away('https://docs.google.com/gview?url=' . urlencode($publicUrl) . '&embedded=true');
+            }
+        }
+
+        $contents = Storage::disk($disk)->get($path);
+
+        return response($contents, 200, [
+            'Content-Type'           => $this->detectMimeType($ext),
+            'Content-Length'         => strlen($contents),
+            'Content-Disposition'    => 'inline; filename="' . addslashes($fileName) . '"',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    protected function normalizeSubmissionFiles(AssignmentSubmission $submission): array
+    {
+        if (method_exists($submission, 'getAllFilesAttribute') || !empty($submission->all_files)) {
+            $files = (array) $submission->all_files;
+            if (!empty($files)) {
+                return array_values($files);
+            }
+        }
+
+        if (!empty($submission->file_path)) {
+            $name = (string) ($submission->file_name ?? basename($submission->file_path));
+            return [[
+                'path' => (string) $submission->file_path,
+                'name' => $name,
+                'type' => strtolower((string) ($submission->file_type ?: pathinfo($name, PATHINFO_EXTENSION) ?: 'file')),
+                'size' => (int) ($submission->file_size ?? 0),
+            ]];
+        }
+
+        return [];
+    }
+
+    protected function authorizeSubmissionAccess(AssignmentSubmission $submission): void
+    {
+        $user = Auth::user();
+        abort_unless($user, 403);
+
+        if ($user->role === 'admin') {
+            return;
+        }
+
+        if ($user->isStudent() && (int) $submission->student_id === (int) $user->id) {
+            return;
+        }
+
+        $announcement = $submission->announcement;
+        if ($announcement && $user->isTeacher()) {
+            if ((int) $announcement->teacher_id === (int) $user->id || $user->ownedClasses->contains($announcement->class_id)) {
+                return;
+            }
+        }
+
+        abort(403);
     }
 
     public function destroyAnnouncement(Announcement $announcement)

@@ -544,6 +544,15 @@
                 ? \Carbon\Carbon::parse($editingQuiz->deadline_at)->format('Y-m-d\TH:i')
                 : now()->addDays(7)->format('Y-m-d\TH:i'))
     );
+
+    $initialTitleValue = old('quiz_title', $quiz_title ?? ($editingQuiz->title ?? ($preselectedModule->title ?? '')));
+    if (preg_match('/^Untitled Quiz\s+\d+$/i', trim((string) $initialTitleValue))) {
+        $displayInputTitle = '';
+        $untitledAssignedLabel = trim((string) $initialTitleValue);
+    } else {
+        $displayInputTitle = $initialTitleValue;
+        $untitledAssignedLabel = null;
+    }
 @endphp
 
 <div class="bb-builder-page">
@@ -553,8 +562,18 @@
         <div class="bb-spectrum-strip"></div>
         <div class="bb-hero-inner">
             <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="bb-hero-pill {{ $isEditing ? 'draft-pill' : '' }}">
+                        {{ $isEditing ? '✏️ Draft Editor' : '✨ Quiz Builder' }}
+                    </span>
+                    <span id="autoSaveStatusBadge" class="autosave-badge {{ $isEditing ? 'saved' : '' }}">
+                        <span id="autoSaveStatusText">
+                            {{ $isEditing ? '💾 Draft: ' . ($editingQuiz->title ?? 'Untitled Quiz') : '✨ Auto-save active (saves on exit/refresh)' }}
+                        </span>
+                    </span>
+                </div>
                 <h1 id="heroQuizHeading" class="font-display text-2xl sm:text-3xl font-bold text-[#0D2B4E]">
-                    {{ $isEditing ? 'Edit Quiz: ' . ($editingQuiz->title ?? 'Untitled Draft') : 'Create New Quiz' }}
+                    {{ $isEditing ? 'Edit Quiz: ' . ($editingQuiz->title ?? 'Untitled Quiz') : 'Create New Quiz' }}
                 </h1>
             </div>
             <div class="flex flex-wrap items-center gap-3">
@@ -570,6 +589,10 @@
                 </a>
             </div>
         </div>
+    </div>
+
+    <div id="restoredDraftNotice" class="notice-banner" style="display: none;">
+        🔄 Recovered your unsaved quiz progress automatically!
     </div>
 
     @if (session('info'))
@@ -633,13 +656,18 @@
                     <input type="hidden" name="save_action" id="saveActionInput" value="publish">
 
                     <div class="form-group">
-                        <label class="form-label">Quiz Title</label>
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="form-label">Quiz Title</label>
+                            <span class="text-[11px] font-bold text-[#4A688A]">
+                                Leave blank for draft to auto-name as <strong>Untitled Quiz 1, 2...</strong>
+                            </span>
+                        </div>
                         <input type="text"
                                id="quizTitleInput"
                                name="quiz_title"
                                class="form-control"
-                               value="{{ old('quiz_title', $quiz_title ?? ($editingQuiz->title ?? ($preselectedModule->title ?? ''))) }}"
-                               placeholder="e.g. Grade 3 Science & Math Quest"
+                               value="{{ $displayInputTitle }}"
+                               placeholder="{{ $untitledAssignedLabel ? $untitledAssignedLabel . ' (auto-named — type to rename)' : 'e.g. Grade 3 Science & Math Quest' }}"
                                required>
                     </div>
 
@@ -972,6 +1000,7 @@
     let activeQuizId = LOCKED_EDIT_QUIZ_ID;
     let activeUpdateUrl = LOCKED_EDIT_UPDATE_URL;
     let activeDraftToken = @json($isEditing ? ($editingQuiz->config['draft_token'] ?? '') : '');
+    let activeAssignedTitle = @json($isEditing ? ($editingQuiz->title ?? '') : '');
 
     let targetAudienceMode = @json($isSpecialExamInitially ? 'specific' : 'all');
     const selectedTargetStudentIds = new Set(@json($initialTargetStudentIds));
@@ -1044,6 +1073,21 @@
         if (!badge || !label) return;
         badge.className = 'autosave-badge ' + state;
         label.textContent = text;
+    }
+
+    function syncTitleHeaderUI(savedTitle) {
+        if (!savedTitle) return;
+        activeAssignedTitle = savedTitle;
+
+        const heading = document.getElementById('heroQuizHeading');
+        if (heading) {
+            heading.textContent = 'Edit Quiz: ' + savedTitle;
+        }
+
+        const titleInput = document.getElementById('quizTitleInput');
+        if (titleInput && titleInput.value.trim() === '' && /^Untitled Quiz\s+\d+$/i.test(savedTitle)) {
+            titleInput.placeholder = `${savedTitle} (auto-named — type to rename)`;
+        }
     }
 
     /* =========================================================================
@@ -1241,6 +1285,7 @@
             quizId: activeQuizId,
             updateUrl: activeUpdateUrl,
             draftToken: ensureDraftToken(),
+            assignedTitle: activeAssignedTitle,
             classId: document.getElementById('manualClassId')?.value || '',
             quizTitle: document.getElementById('quizTitleInput')?.value || '',
             subject: document.getElementById('quizSubjectInput')?.value || 'General',
@@ -1311,7 +1356,7 @@
         }
     }
 
-    function buildAutoSaveFormData() {
+    function buildAutoSaveFormData(forceSave = false) {
         reindexAllCards();
         ensureDraftToken();
 
@@ -1321,6 +1366,10 @@
         formData.set('auto_save', '1');
         formData.set('save_action', 'draft');
         formData.set('draft_token', activeDraftToken);
+
+        if (forceSave || isDirty) {
+            formData.set('force_save', '1');
+        }
 
         formData.delete('target_student_ids[]');
         if (targetAudienceMode === 'specific') {
@@ -1347,7 +1396,8 @@
         return formData;
     }
 
-    function hasMeaningfulDraftContent() {
+    function hasAnyBuilderActivity() {
+        if (isDirty || activeQuizId) return true;
         const title = (document.getElementById('quizTitleInput')?.value || '').trim();
         if (title !== '') return true;
 
@@ -1358,7 +1408,7 @@
     async function saveDraftToServer({ useKeepalive = false, force = false } = {}) {
         if (isExplicitSubmit) return false;
         if (!force && !isDirty) return false;
-        if (!activeQuizId && !hasMeaningfulDraftContent()) return false;
+        if (!force && !hasAnyBuilderActivity()) return false;
 
         if (useKeepalive) {
             if (exitKeepaliveSent) return false;
@@ -1366,7 +1416,7 @@
 
             try {
                 const targetUrl = activeUpdateUrl || STORE_URL;
-                const formData = buildAutoSaveFormData();
+                const formData = buildAutoSaveFormData(true);
                 persistLocalSnapshot(0);
 
                 fetch(targetUrl, {
@@ -1393,7 +1443,7 @@
 
         try {
             const targetUrl = activeUpdateUrl || STORE_URL;
-            const formData = buildAutoSaveFormData();
+            const formData = buildAutoSaveFormData(force || isDirty);
 
             const response = await fetch(targetUrl, {
                 method: 'POST',
@@ -1418,6 +1468,10 @@
                 switchFormToEditMode(data.quiz_id, data.update_url);
             }
 
+            if (data.quiz_title) {
+                syncTitleHeaderUI(data.quiz_title);
+            }
+
             if (Array.isArray(data.question_ids)) {
                 const cards = document.querySelectorAll('#questionsContainer .question-card');
                 data.question_ids.forEach((qId, idx) => {
@@ -1433,7 +1487,9 @@
             exitKeepaliveSent = false;
             lastServerSyncMs = Date.now();
             persistLocalSnapshot(lastServerSyncMs);
-            setAutoSaveStatus('saved', `💾 Draft saved • ${data.saved_at || 'just now'}`);
+
+            const savedLabelTitle = data.quiz_title || activeAssignedTitle || 'Untitled Quiz';
+            setAutoSaveStatus('saved', `💾 Saved as "${savedLabelTitle}" • ${data.saved_at || 'just now'}`);
             return true;
         } catch (err) {
             setAutoSaveStatus('error', '⚠️ Offline backup saved locally');
@@ -1455,8 +1511,8 @@
             saveDraftToServer({ force: true });
         } else {
             autoSaveDebounceTimer = setTimeout(() => {
-                saveDraftToServer();
-            }, 900);
+                saveDraftToServer({ force: true });
+            }, 800);
         }
     }
 
@@ -1465,7 +1521,7 @@
         const link = event.currentTarget;
         const destination = link.href;
 
-        if (isDirty || (!activeQuizId && hasMeaningfulDraftContent())) {
+        if (isDirty || (!activeQuizId && hasAnyBuilderActivity())) {
             event.preventDefault();
             clearTimeout(autoSaveDebounceTimer);
             link.innerHTML = '💾 Saving Draft...';
@@ -1503,6 +1559,10 @@
 
             if (!LOCKED_EDIT_QUIZ_ID && saved.quizId && saved.updateUrl) {
                 switchFormToEditMode(saved.quizId, saved.updateUrl);
+            }
+
+            if (saved.assignedTitle) {
+                syncTitleHeaderUI(saved.assignedTitle);
             }
 
             if (saved.classId) {
@@ -1565,6 +1625,16 @@
             return;
         }
 
+        if (actionType === 'draft') {
+            form.noValidate = true;
+            isExplicitSubmit = true;
+            clearTimeout(autoSaveDebounceTimer);
+            clearLocalDraft();
+            form.submit();
+            return;
+        }
+
+        form.noValidate = false;
         if (form.reportValidity()) {
             isExplicitSubmit = true;
             clearTimeout(autoSaveDebounceTimer);
@@ -2481,10 +2551,11 @@
                 if (e.target.id === 'targetStudentSearchInput') {
                     return;
                 }
-                if (e.target.id === 'quizTitleInput' && activeQuizId) {
+                if (e.target.id === 'quizTitleInput') {
+                    const typed = e.target.value.trim();
                     const heading = document.getElementById('heroQuizHeading');
-                    if (heading) {
-                        heading.textContent = 'Edit Quiz: ' + (e.target.value.trim() || 'Untitled Draft');
+                    if (heading && (activeQuizId || typed !== '')) {
+                        heading.textContent = 'Edit Quiz: ' + (typed || activeAssignedTitle || 'Untitled Quiz');
                     }
                 }
                 markDraftDirty(false);
@@ -2498,19 +2569,53 @@
             });
         }
 
-        document.addEventListener('visibilitychange', function() {
-            if (document.visibilityState === 'hidden' && !isExplicitSubmit) {
+        // Intercept any navigation link clicks on the page (sidebar, navbar, breadcrumbs) so progress is saved first
+        document.addEventListener('click', async function(e) {
+            if (isExplicitSubmit) return;
+            const anchor = e.target.closest('a[href]');
+            if (!anchor || anchor.id === 'btnBackToQuizzes') return;
+            if (anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+
+            const href = anchor.getAttribute('href') || '';
+            if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+
+            if (isDirty || (!activeQuizId && hasAnyBuilderActivity())) {
+                e.preventDefault();
                 clearTimeout(autoSaveDebounceTimer);
-                saveDraftToServer({ useKeepalive: true, force: false });
+                await saveDraftToServer({ force: true });
+                isExplicitSubmit = true;
+                window.location.href = anchor.href;
+            }
+        }, true);
+
+        // Immediately flush keepalive save on page refresh, tab close, or browser close
+        window.addEventListener('beforeunload', function() {
+            if (!isExplicitSubmit && (isDirty || (!activeQuizId && hasAnyBuilderActivity()))) {
+                clearTimeout(autoSaveDebounceTimer);
+                saveDraftToServer({ useKeepalive: true, force: true });
+            }
+        });
+
+        document.addEventListener('visibilitychange', function() {
+            if (document.visibilityState === 'hidden' && !isExplicitSubmit && (isDirty || (!activeQuizId && hasAnyBuilderActivity()))) {
+                clearTimeout(autoSaveDebounceTimer);
+                saveDraftToServer({ useKeepalive: true, force: true });
             }
         });
 
         window.addEventListener('pagehide', function() {
-            if (!isExplicitSubmit) {
+            if (!isExplicitSubmit && (isDirty || (!activeQuizId && hasAnyBuilderActivity()))) {
                 clearTimeout(autoSaveDebounceTimer);
-                saveDraftToServer({ useKeepalive: true, force: false });
+                saveDraftToServer({ useKeepalive: true, force: true });
             }
         });
+
+        // Periodic background safety sync every 15 seconds if changes are pending
+        setInterval(function() {
+            if (!isExplicitSubmit && isDirty && !isAutoSaving) {
+                saveDraftToServer({ force: true });
+            }
+        }, 15000);
 
         if (PRESELECTED_MODULE_ID && !wasRestored) {
             openAiGenerator();

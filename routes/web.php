@@ -74,7 +74,8 @@ Route::middleware('auth')->group(function () {
         ->middleware(TrackStudentClassActivity::class)
         ->name('assignments.submit');
     Route::post('/assignments/submissions/{submission}/grade', [AssignmentController::class, 'grade'])->name('assignments.grade');
-    Route::get('/assignments/submissions/{submission}/download', [AssignmentController::class, 'downloadSubmission'])->name('assignments.submission.download');
+    Route::get('/assignments/submissions/{submission}/view', [SubjectController::class, 'viewSubmission'])->name('assignments.submission.view');
+    Route::get('/assignments/submissions/{submission}/download', [SubjectController::class, 'downloadSubmission'])->name('assignments.submission.download');
 
     // Classroom Routes
     Route::get('/dashboard', [ClassroomController::class, 'dashboard'])->name('dashboard');

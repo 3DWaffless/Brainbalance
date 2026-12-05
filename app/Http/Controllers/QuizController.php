@@ -923,6 +923,28 @@ class QuizController extends Controller
         return $attributes;
     }
 
+    protected function generateUntitledQuizTitle($user): string
+    {
+        $allowedClassIds = $user->role === 'admin'
+            ? Classroom::pluck('id')
+            : $user->ownedClasses()->pluck('id');
+
+        $existingTitles = Quiz::whereIn('class_id', $allowedClassIds)
+            ->pluck('title');
+
+        $maxNumber = 0;
+        foreach ($existingTitles as $title) {
+            if (preg_match('/^Untitled Quiz\s+(\d+)$/i', trim((string) $title), $matches)) {
+                $num = (int) $matches[1];
+                if ($num > $maxNumber) {
+                    $maxNumber = $num;
+                }
+            }
+        }
+
+        return 'Untitled Quiz ' . ($maxNumber + 1);
+    }
+
     protected function findExistingDraftForUser($user, Request $request): ?Quiz
     {
         $allowedClassIds = $user->role === 'admin'
@@ -961,7 +983,10 @@ class QuizController extends Controller
         $user = Auth::user();
         abort_unless($this->canManageQuizzes($user), 403);
 
-        $isAutoSave = $request->boolean('auto_save') || $request->expectsJson() || $request->ajax();
+        $isAutoSave  = $request->boolean('auto_save') || $request->expectsJson() || $request->ajax();
+        $saveAction  = $request->input('save_action', 'publish');
+        $isDraftSave = $isAutoSave || $saveAction === 'draft';
+        $isPublish   = !$isDraftSave;
 
         if ($user->isTeacher() && $user->ownedClasses()->count() === 0) {
             if ($isAutoSave) {
@@ -981,7 +1006,7 @@ class QuizController extends Controller
             return $this->update($request, $existingQuiz);
         }
 
-        if ($isAutoSave) {
+        if ($isDraftSave) {
             $request->validate([
                 'class_id'               => 'required|exists:classes,id',
                 'topic_id'               => 'nullable|integer',
@@ -1007,15 +1032,16 @@ class QuizController extends Controller
                 'questions.*.time_unit'  => 'nullable|string|in:seconds,minutes,hours',
             ]);
 
-            $rawTitle = trim((string) $request->input('quiz_title', ''));
-            $rawQuestions = (array) $request->input('questions', []);
-            $hasAnyQuestionText = collect($rawQuestions)->contains(fn ($q) => trim((string) ($q['text'] ?? '')) !== '');
+            if ($isAutoSave && !$request->boolean('force_save')) {
+                $rawTitle = trim((string) $request->input('quiz_title', ''));
+                $rawQuestions = (array) $request->input('questions', []);
 
-            if ($rawTitle === '' && !$hasAnyQuestionText) {
-                return response()->json([
-                    'success' => true,
-                    'skipped' => true,
-                ]);
+                if ($rawTitle === '' && empty($rawQuestions)) {
+                    return response()->json([
+                        'success' => true,
+                        'skipped' => true,
+                    ]);
+                }
             }
         } else {
             $request->validate([
@@ -1049,12 +1075,12 @@ class QuizController extends Controller
 
         $hasQuizId = $this->hasQuestionsQuizIdColumn();
         $hasPivot  = $this->hasQuizQuestionsPivotTable();
-        $isPublish = !$isAutoSave && $request->input('save_action', 'publish') === 'publish';
         $draftToken = trim((string) $request->input('draft_token', ''));
         $targetStudentIds = $this->sanitizeTargetStudentIds($request, (int) $request->class_id);
 
-        $result = DB::transaction(function () use ($request, $hasQuizId, $hasPivot, $isPublish, $draftToken, $targetStudentIds) {
-            $title = trim((string) $request->input('quiz_title', '')) ?: 'Untitled Draft Quiz';
+        $result = DB::transaction(function () use ($request, $user, $hasQuizId, $hasPivot, $isPublish, $draftToken, $targetStudentIds) {
+            $rawTitle = trim((string) $request->input('quiz_title', ''));
+            $title = $rawTitle !== '' ? $rawTitle : $this->generateUntitledQuizTitle($user);
             $subject = trim((string) $request->input('subject', '')) ?: 'General';
 
             $config = [
@@ -1115,6 +1141,7 @@ class QuizController extends Controller
             return response()->json([
                 'success'      => true,
                 'quiz_id'      => $createdQuiz->id,
+                'quiz_title'   => $createdQuiz->title,
                 'update_url'   => route('quiz.update', $createdQuiz),
                 'question_ids' => $result['question_ids'],
                 'status'       => 'draft',
@@ -1128,7 +1155,7 @@ class QuizController extends Controller
             : '';
         $message = $isPublish
             ? "Quiz published & added to your Question Bank!{$specialLabel}"
-            : "Quiz saved as a Draft! You can edit or publish it anytime.{$specialLabel}";
+            : "Quiz saved as Draft (\"{$createdQuiz->title}\")! You can edit or publish it anytime.{$specialLabel}";
 
         return redirect()->route($redirectRoute)->with('success', $message);
     }
@@ -1206,7 +1233,10 @@ class QuizController extends Controller
             abort_unless($user->ownedClasses->contains($quiz->class_id), 403);
         }
 
-        $isAutoSave = $request->boolean('auto_save') || $request->expectsJson() || $request->ajax();
+        $isAutoSave  = $request->boolean('auto_save') || $request->expectsJson() || $request->ajax();
+        $saveAction  = $request->input('save_action', 'publish');
+        $isDraftSave = $isAutoSave || $saveAction === 'draft';
+        $isPublish   = !$isDraftSave;
 
         $request->validate([
             'title'                  => 'nullable|string|max:255',
@@ -1221,9 +1251,9 @@ class QuizController extends Controller
             'save_action'            => 'nullable|string|in:draft,publish',
             'target_student_ids'     => 'nullable|array',
             'target_student_ids.*'   => 'integer',
-            'questions'              => 'nullable|array',
+            'questions'              => $isPublish ? 'required|array|min:1' : 'nullable|array',
             'questions.*.id'         => 'nullable|integer',
-            'questions.*.text'       => $isAutoSave ? 'nullable|string' : 'required_with:questions|string',
+            'questions.*.text'       => $isPublish ? 'required|string' : 'nullable|string',
             'questions.*.type'       => 'nullable|string|in:' . implode(',', self::QUESTION_TYPES),
             'questions.*.options'    => 'nullable|array',
             'questions.*.answer'     => 'nullable|string',
@@ -1235,16 +1265,21 @@ class QuizController extends Controller
 
         $hasQuizId = $this->hasQuestionsQuizIdColumn();
         $hasPivot  = $this->hasQuizQuestionsPivotTable();
-        $isPublish = !$isAutoSave && $request->input('save_action', 'publish') === 'publish';
         $draftToken = trim((string) $request->input('draft_token', ''));
         $resolvedClassId = (int) ($request->filled('class_id') ? $request->class_id : $quiz->class_id);
         $targetStudentIds = $this->sanitizeTargetStudentIds($request, $resolvedClassId);
 
-        $keptIds = DB::transaction(function () use ($request, $quiz, $hasQuizId, $hasPivot, $isPublish, $draftToken, $targetStudentIds) {
+        $keptIds = DB::transaction(function () use ($request, $quiz, $user, $hasQuizId, $hasPivot, $isAutoSave, $isPublish, $draftToken, $targetStudentIds) {
             $incomingTitle = trim((string) $request->input('quiz_title', $request->input('title', '')));
             if ($incomingTitle !== '') {
                 $quiz->title = $incomingTitle;
+            } elseif (
+                trim((string) $quiz->title) === ''
+                || (!$isAutoSave && ($request->has('quiz_title') || $request->has('title')) && !preg_match('/^Untitled Quiz\s+\d+$/i', (string) $quiz->title))
+            ) {
+                $quiz->title = $this->generateUntitledQuizTitle($user);
             }
+
             if ($request->filled('class_id')) {
                 $quiz->class_id = $request->class_id;
             }
@@ -1320,6 +1355,7 @@ class QuizController extends Controller
             return response()->json([
                 'success'      => true,
                 'quiz_id'      => $quiz->id,
+                'quiz_title'   => $quiz->title,
                 'update_url'   => route('quiz.update', $quiz),
                 'status'       => $isPublish ? 'published' : 'draft',
                 'question_ids' => $keptIds,
@@ -1333,7 +1369,7 @@ class QuizController extends Controller
             : '';
         $message = $isPublish
             ? "Quiz updated and published!{$specialLabel}"
-            : "Draft changes saved!{$specialLabel}";
+            : "Draft changes saved (\"{$quiz->title}\")!{$specialLabel}";
 
         return redirect()->route($redirectRoute)->with('success', $message);
     }

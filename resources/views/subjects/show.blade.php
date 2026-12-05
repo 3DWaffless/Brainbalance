@@ -633,6 +633,9 @@
                                     $fileViewUrl = \Illuminate\Support\Facades\Route::has('announcements.view')
                                         ? route('announcements.view', ['announcement' => $announcement->id, 'file' => $fileIdx])
                                         : asset('storage/' . ltrim($fItem['path'], '/'));
+                                    $fileDownloadUrl = \Illuminate\Support\Facades\Route::has('announcements.download')
+                                        ? route('announcements.download', ['announcement' => $announcement->id, 'file' => $fileIdx])
+                                        : asset('storage/' . ltrim($fItem['path'], '/'));
                                 @endphp
                                 <div class="p-3 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8] flex items-center justify-between gap-2">
                                     <div class="flex items-center min-w-0">
@@ -641,16 +644,20 @@
                                             {{ $fItem['name'] }}
                                         </span>
                                     </div>
-                                    <div class="flex items-center gap-2 shrink-0">
+                                    <div class="flex items-center gap-1.5 shrink-0">
                                         @if(!empty($fItem['module_id']) && \Illuminate\Support\Facades\Route::has('modules.read'))
                                             <a href="{{ route('modules.read', $fItem['module_id']) }}"
                                                class="px-3 py-1.5 rounded-xl bg-lime-500 text-white font-black text-[11px]">
-                                                🤖 Open &amp; Ask AI
+                                                🤖 Ask AI
                                             </a>
                                         @endif
-                                        <a href="{{ $fileViewUrl }}" target="_blank"
-                                           class="px-3 py-1.5 rounded-xl bg-[#0066D6] text-white font-black text-[11px]">
-                                            Open / Download
+                                        <a href="{{ $fileViewUrl }}" target="_blank" rel="noopener"
+                                           class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px]">
+                                            👁️ View
+                                        </a>
+                                        <a href="{{ $fileDownloadUrl }}" title="Download {{ $fItem['name'] }}"
+                                           class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#E0F2FE] border border-[#B8E2F8] text-[#0066D6] font-black text-[11px]">
+                                            ⬇️
                                         </a>
                                     </div>
                                 </div>
@@ -687,15 +694,30 @@
 
                                                 @foreach($subFiles as $sIdx => $sFile)
                                                     @php
-                                                        $subFileUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
+                                                        $subViewUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.view')
+                                                            ? route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx])
+                                                            : url("/assignments/submissions/{$sub->id}/view?file={$sIdx}");
+                                                        $subDownloadUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
                                                             ? route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx])
                                                             : asset('storage/' . ltrim($sFile['path'], '/'));
                                                     @endphp
-                                                    <div class="flex items-center gap-1.5 min-w-0">
-                                                        <x-file-ext-badge :file="$sFile['path']" :name="$sFile['name']" />
-                                                        <a href="{{ $subFileUrl }}" target="_blank" class="font-extrabold text-[#0066D6] hover:underline truncate">
-                                                            {{ $sFile['name'] }}
-                                                        </a>
+                                                    <div class="flex items-center justify-between gap-2 min-w-0">
+                                                        <div class="flex items-center gap-1.5 min-w-0">
+                                                            <x-file-ext-badge :file="$sFile['path']" :name="$sFile['name']" />
+                                                            <a href="{{ $subViewUrl }}" target="_blank" rel="noopener" class="font-extrabold text-[#0066D6] hover:underline truncate">
+                                                                {{ $sFile['name'] }}
+                                                            </a>
+                                                        </div>
+                                                        <div class="flex items-center gap-1 shrink-0">
+                                                            <a href="{{ $subViewUrl }}" target="_blank" rel="noopener"
+                                                               class="px-2 py-0.5 rounded-lg bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0066D6] font-black text-[10px]">
+                                                                👁️ View
+                                                            </a>
+                                                            <a href="{{ $subDownloadUrl }}" title="Download {{ $sFile['name'] }}"
+                                                               class="px-2 py-0.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-black text-[10px]">
+                                                                ⬇️
+                                                            </a>
+                                                        </div>
                                                     </div>
                                                 @endforeach
                                             </div>
@@ -754,7 +776,7 @@
                                                 $subFiles = $sub->all_files;
                                             @endphp
                                             <div class="p-3 rounded-2xl bg-[#F8FCFF] border border-[#D4F1FC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                                                <div class="space-y-1 min-w-0">
+                                                <div class="space-y-1.5 min-w-0 flex-1">
                                                     <div class="flex flex-wrap items-center gap-1.5">
                                                         <span class="font-black text-xs text-brand-text">
                                                             {{ $sub->student->first_name ?? 'Student' }} {{ $sub->student->last_name ?? '' }}
@@ -765,16 +787,31 @@
                                                     </div>
                                                     @foreach($subFiles as $sIdx => $sFile)
                                                         @php
-                                                            $subFileUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
+                                                            $subViewUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.view')
+                                                                ? route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx])
+                                                                : url("/assignments/submissions/{$sub->id}/view?file={$sIdx}");
+                                                            $subDownloadUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
                                                                 ? route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx])
                                                                 : asset('storage/' . ltrim($sFile['path'], '/'));
                                                         @endphp
-                                                        <div class="flex items-center gap-1.5">
-                                                            <x-file-ext-badge :file="$sFile['path']" :name="$sFile['name']" />
-                                                            <a href="{{ $subFileUrl }}" target="_blank"
-                                                               class="text-xs font-extrabold text-[#0066D6] hover:underline truncate">
-                                                                {{ $sFile['name'] }}
-                                                            </a>
+                                                        <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-white border border-[#B8E2F8]">
+                                                            <div class="flex items-center gap-1.5 min-w-0">
+                                                                <x-file-ext-badge :file="$sFile['path']" :name="$sFile['name']" />
+                                                                <a href="{{ $subViewUrl }}" target="_blank" rel="noopener"
+                                                                   class="text-xs font-extrabold text-[#0066D6] hover:underline truncate">
+                                                                    {{ $sFile['name'] }}
+                                                                </a>
+                                                            </div>
+                                                            <div class="flex items-center gap-1.5 shrink-0">
+                                                                <a href="{{ $subViewUrl }}" target="_blank" rel="noopener"
+                                                                   class="px-2.5 py-1 rounded-lg bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px]">
+                                                                    👁️ View
+                                                                </a>
+                                                                <a href="{{ $subDownloadUrl }}" title="Download {{ $sFile['name'] }}"
+                                                                   class="px-2.5 py-1 rounded-lg bg-[#F2FAFF] hover:bg-[#E0F2FE] border border-[#B8E2F8] text-[#0066D6] font-black text-[11px]">
+                                                                    ⬇️ Download
+                                                                </a>
+                                                            </div>
                                                         </div>
                                                     @endforeach
                                                 </div>
