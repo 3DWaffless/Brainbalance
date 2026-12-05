@@ -7,6 +7,37 @@
 @php
     $maxXp = (int) ($announcement->points ?? 100);
     $gradedCount = $announcement->submissions->whereNotNull('score')->count();
+    $ungradedCount = $announcement->submissions->whereNull('score')->count();
+
+    $announcementFiles = collect($announcement->all_files ?? [])->values();
+    if ($announcementFiles->isEmpty() && !empty($announcement->file_path)) {
+        $announcementFiles = collect([[
+            'name' => $announcement->file_name ?? basename((string) $announcement->file_path),
+            'path' => $announcement->file_path,
+        ]]);
+    }
+
+    $formatBytes = function ($bytes) {
+        if (!is_numeric($bytes) || $bytes <= 0) {
+            return null;
+        }
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $pow = min((int) floor(log((float) $bytes, 1024)), count($units) - 1);
+        return round($bytes / (1024 ** $pow), 1) . ' ' . $units[$pow];
+    };
+
+    $getFileIcon = function (string $filename) {
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        return match (true) {
+            in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'], true) => '🖼️',
+            $ext === 'pdf' => '📕',
+            in_array($ext, ['doc', 'docx'], true) => '📘',
+            in_array($ext, ['xls', 'xlsx', 'csv'], true) => '📗',
+            in_array($ext, ['ppt', 'pptx'], true) => '📙',
+            in_array($ext, ['zip', 'rar', '7z'], true) => '🗜️',
+            default => '📎',
+        };
+    };
 @endphp
 
 <div class="max-w-6xl mx-auto">
@@ -38,12 +69,29 @@
                         <p class="text-sm font-bold text-slate-600 mt-2 whitespace-pre-line">{{ $announcement->content }}</p>
                     @endif
 
-                    @if($announcement->file_path)
-                        <div class="mt-3">
-                            <a href="{{ route('announcements.download', $announcement->id) }}"
-                               class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F2FAFF] border-2 border-[#B8E2F8] text-[#0066D6] font-black text-xs hover:bg-sky-100">
-                                📎 Reference File: {{ $announcement->file_name }}
-                            </a>
+                    @if($announcementFiles->isNotEmpty())
+                        <div class="mt-4">
+                            <div class="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2">
+                                📎 Teacher Reference {{ $announcementFiles->count() === 1 ? 'File' : 'Files (' . $announcementFiles->count() . ')' }}
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                @foreach($announcementFiles as $fIdx => $file)
+                                    @php
+                                        $fName = is_array($file)
+                                            ? ($file['name'] ?? $file['original_name'] ?? basename((string) ($file['path'] ?? 'Reference File')))
+                                            : (is_object($file) ? ($file->name ?? basename((string) ($file->path ?? 'Reference File'))) : basename((string) $file));
+                                        $fSize = $formatBytes(is_array($file) ? ($file['size'] ?? null) : (is_object($file) ? ($file->size ?? null) : null));
+                                    @endphp
+                                    <a href="{{ route('announcements.download', ['announcement' => $announcement->id, 'index' => $fIdx]) }}"
+                                       class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F2FAFF] border-2 border-[#B8E2F8] text-[#0066D6] font-black text-xs hover:bg-sky-100 hover:border-[#0066D6] transition">
+                                        <span>{{ $getFileIcon($fName) }}</span>
+                                        <span class="truncate max-w-[240px]">{{ $fName }}</span>
+                                        @if($fSize)
+                                            <span class="text-[10px] font-bold text-slate-400">({{ $fSize }})</span>
+                                        @endif
+                                    </a>
+                                @endforeach
+                            </div>
                         </div>
                     @endif
                 </div>
@@ -79,9 +127,34 @@
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <!-- Left 2 Columns: Who Submitted & What They Submitted -->
         <div class="lg:col-span-2 space-y-5">
-            <h2 class="font-display text-xl font-bold text-[#0D2B4E]">
-                📥 Student Submissions ({{ $announcement->submissions->count() }})
-            </h2>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="font-display text-xl font-bold text-[#0D2B4E]">
+                    📥 Student Submissions ({{ $announcement->submissions->count() }})
+                </h2>
+
+                @if($announcement->submissions->isNotEmpty())
+                    <div class="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-white border-2 border-[#B8E2F8]" id="submission-filter-bar">
+                        <button type="button"
+                                data-filter="all"
+                                onclick="filterSubmissions('all', this)"
+                                class="submission-filter-btn px-3 py-1 rounded-xl bg-[#0066D6] text-white text-xs font-black cursor-pointer transition">
+                            All ({{ $announcement->submissions->count() }})
+                        </button>
+                        <button type="button"
+                                data-filter="ungraded"
+                                onclick="filterSubmissions('ungraded', this)"
+                                class="submission-filter-btn px-3 py-1 rounded-xl text-slate-600 hover:bg-[#F2FAFF] text-xs font-black cursor-pointer transition">
+                            Needs Grading ({{ $ungradedCount }})
+                        </button>
+                        <button type="button"
+                                data-filter="graded"
+                                onclick="filterSubmissions('graded', this)"
+                                class="submission-filter-btn px-3 py-1 rounded-xl text-slate-600 hover:bg-[#F2FAFF] text-xs font-black cursor-pointer transition">
+                            Graded ({{ $gradedCount }})
+                        </button>
+                    </div>
+                @endif
+            </div>
 
             @if($announcement->submissions->isEmpty())
                 <div class="card-tactile text-center py-10">
@@ -92,136 +165,178 @@
                     </p>
                 </div>
             @else
-                @foreach($announcement->submissions as $submission)
-                    @php
-                        $student = $submission->student;
-                        $studentName = $student?->full_name ?? $student?->name ?? 'Student';
-                        $isGraded = $submission->score !== null;
-                        $isLate = $announcement->due_at && $submission->submitted_at && $submission->submitted_at->gt($announcement->due_at);
-                        $pct = ($isGraded && $maxXp > 0) ? round(($submission->score / $maxXp) * 100, 1) : null;
-                    @endphp
+                <div id="submissions-list" class="space-y-5">
+                    @foreach($announcement->submissions as $submission)
+                        @php
+                            $student = $submission->student;
+                            $studentName = $student?->full_name ?? $student?->name ?? 'Student';
+                            $isGraded = $submission->score !== null;
+                            $isLate = $announcement->due_at && $submission->submitted_at && $submission->submitted_at->gt($announcement->due_at);
+                            $pct = ($isGraded && $maxXp > 0) ? round(($submission->score / $maxXp) * 100, 1) : null;
 
-                    <div class="bg-white rounded-[24px] border-3 {{ $isGraded ? 'border-[#86EFAC]' : 'border-[#B8E2F8]' }} shadow-[0_6px_0_#D4F1FC] p-5">
-                        <!-- Student Info Row -->
-                        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-4 border-b-2 border-dashed border-[#E0F2FE]">
-                            <div class="flex items-center gap-3 min-w-0">
-                                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0066D6] to-[#1DC4DF] text-white font-display font-bold flex items-center justify-center shrink-0">
-                                    {{ strtoupper(substr($studentName, 0, 1)) }}
-                                </div>
-                                <div class="min-w-0">
-                                    <div class="font-display text-base font-bold text-[#0D2B4E] truncate">{{ $studentName }}</div>
-                                    <div class="text-[11px] font-bold text-slate-500">
-                                        Submitted {{ $submission->submitted_at?->format('M d, Y • h:i A') }}
-                                        @if($isLate)
-                                            <span class="ml-1.5 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-black">Late</span>
-                                        @else
-                                            <span class="ml-1.5 px-2 py-0.5 rounded-full bg-lime-100 text-lime-800 font-black">On Time</span>
-                                        @endif
+                            $submissionFiles = collect($submission->all_files ?? [])->values();
+                            if ($submissionFiles->isEmpty() && !empty($submission->file_path)) {
+                                $submissionFiles = collect([[
+                                    'name' => $submission->file_name ?? basename((string) $submission->file_path),
+                                    'path' => $submission->file_path,
+                                ]]);
+                            }
+                        @endphp
+
+                        <div data-status="{{ $isGraded ? 'graded' : 'ungraded' }}"
+                             class="submission-card bg-white rounded-[24px] border-3 {{ $isGraded ? 'border-[#86EFAC]' : 'border-[#B8E2F8]' }} shadow-[0_6px_0_#D4F1FC] p-5">
+                            <!-- Student Info Row -->
+                            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-4 border-b-2 border-dashed border-[#E0F2FE]">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0066D6] to-[#1DC4DF] text-white font-display font-bold flex items-center justify-center shrink-0">
+                                        {{ strtoupper(substr($studentName, 0, 1)) }}
                                     </div>
-                                </div>
-                            </div>
-
-                            @if($isGraded)
-                                <span class="px-3.5 py-1.5 rounded-full bg-[#ECFCCB] border-2 border-[#84CC16] text-[#365314] text-xs font-black">
-                                    🏆 Graded: {{ $submission->score }} / {{ $maxXp }} XP ({{ $pct }}%)
-                                </span>
-                            @else
-                                <span class="px-3.5 py-1.5 rounded-full bg-[#FFF7ED] border-2 border-[#FB923C] text-[#C2410C] text-xs font-black">
-                                    ⏳ Needs Grading
-                                </span>
-                            @endif
-                        </div>
-
-                        <!-- What They Submitted -->
-                        <div class="mb-4 space-y-3">
-                            <div class="text-[11px] font-black uppercase tracking-wider text-slate-500">📄 Submitted Work</div>
-
-                            @if(!empty($submission->answer_text))
-                                <div class="p-4 rounded-2xl bg-[#F2FAFF] border-2 border-[#D4F1FC] text-sm font-bold text-[#0D2B4E] whitespace-pre-line break-words">
-                                    {{ $submission->answer_text }}
-                                </div>
-                            @endif
-
-                            @if($submission->file_path)
-                                <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#EBF5FF] border-2 border-[#93C5FD]">
-                                    <div class="flex items-center gap-2.5 min-w-0">
-                                        <span class="text-xl">📎</span>
-                                        <div class="min-w-0">
-                                            <div class="text-xs font-black text-[#0D2B4E] truncate">{{ $submission->file_name ?? 'Submitted File' }}</div>
-                                            <div class="text-[11px] font-bold text-slate-500">Student attachment</div>
+                                    <div class="min-w-0">
+                                        <div class="font-display text-base font-bold text-[#0D2B4E] truncate">{{ $studentName }}</div>
+                                        <div class="text-[11px] font-bold text-slate-500">
+                                            Submitted {{ $submission->submitted_at?->format('M d, Y • h:i A') }}
+                                            @if($isLate)
+                                                <span class="ml-1.5 px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-black">Late</span>
+                                            @else
+                                                <span class="ml-1.5 px-2 py-0.5 rounded-full bg-lime-100 text-lime-800 font-black">On Time</span>
+                                            @endif
                                         </div>
                                     </div>
-                                    <a href="{{ route('assignments.submission.download', $submission->id) }}"
-                                       class="px-3.5 py-2 rounded-xl bg-white border-2 border-[#0066D6] text-[#0066D6] font-black text-xs hover:bg-[#0066D6] hover:text-white transition shrink-0">
-                                        ⬇️ Download File
-                                    </a>
                                 </div>
-                            @endif
+
+                                @if($isGraded)
+                                    <span class="px-3.5 py-1.5 rounded-full bg-[#ECFCCB] border-2 border-[#84CC16] text-[#365314] text-xs font-black">
+                                        🏆 Graded: {{ $submission->score }} / {{ $maxXp }} XP ({{ $pct }}%)
+                                    </span>
+                                @else
+                                    <span class="px-3.5 py-1.5 rounded-full bg-[#FFF7ED] border-2 border-[#FB923C] text-[#C2410C] text-xs font-black">
+                                        ⏳ Needs Grading
+                                    </span>
+                                @endif
+                            </div>
+
+                            <!-- What They Submitted -->
+                            <div class="mb-4 space-y-3">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[11px] font-black uppercase tracking-wider text-slate-500">📄 Submitted Work</span>
+                                    @if($submissionFiles->count() > 1)
+                                        <span class="px-2.5 py-0.5 rounded-full bg-[#EBF5FF] border border-[#93C5FD] text-[#0066D6] text-[10px] font-black">
+                                            {{ $submissionFiles->count() }} Files Attached
+                                        </span>
+                                    @endif
+                                </div>
+
+                                @if(!empty($submission->answer_text))
+                                    <div class="p-4 rounded-2xl bg-[#F2FAFF] border-2 border-[#D4F1FC] text-sm font-bold text-[#0D2B4E] whitespace-pre-line break-words">
+                                        {{ $submission->answer_text }}
+                                    </div>
+                                @endif
+
+                                @if($submissionFiles->isNotEmpty())
+                                    <div class="space-y-2">
+                                        @foreach($submissionFiles as $fIdx => $file)
+                                            @php
+                                                $fName = is_array($file)
+                                                    ? ($file['name'] ?? $file['original_name'] ?? basename((string) ($file['path'] ?? 'Submitted File')))
+                                                    : (is_object($file) ? ($file->name ?? basename((string) ($file->path ?? 'Submitted File'))) : basename((string) $file));
+                                                $fSize = $formatBytes(is_array($file) ? ($file['size'] ?? null) : (is_object($file) ? ($file->size ?? null) : null));
+                                            @endphp
+                                            <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#EBF5FF] border-2 border-[#93C5FD]">
+                                                <div class="flex items-center gap-2.5 min-w-0">
+                                                    <span class="text-xl">{{ $getFileIcon($fName) }}</span>
+                                                    <div class="min-w-0">
+                                                        <div class="text-xs font-black text-[#0D2B4E] truncate">{{ $fName }}</div>
+                                                        <div class="text-[11px] font-bold text-slate-500">
+                                                            Attachment {{ $fIdx + 1 }} of {{ $submissionFiles->count() }}
+                                                            @if($fSize)
+                                                                • {{ $fSize }}
+                                                            @endif
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <a href="{{ route('assignments.submission.download', ['submission' => $submission->id, 'index' => $fIdx]) }}"
+                                                   class="px-3.5 py-2 rounded-xl bg-white border-2 border-[#0066D6] text-[#0066D6] font-black text-xs hover:bg-[#0066D6] hover:text-white transition shrink-0">
+                                                    ⬇️ Download File
+                                                </a>
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @elseif(empty($submission->answer_text))
+                                    <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-500">
+                                        No text or files attached to this submission.
+                                    </div>
+                                @endif
+                            </div>
+
+                            <!-- XP Points & Grade Form -->
+                            <form action="{{ route('assignments.grade', $submission->id) }}"
+                                  method="POST"
+                                  class="p-4 rounded-2xl bg-[#FEFCE8] border-2 border-[#FDE047]">
+                                @csrf
+                                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                    <span class="text-xs font-black uppercase tracking-wider text-[#854D0E]">
+                                        ⭐ Award XP Points &amp; Grade
+                                    </span>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button"
+                                                onclick="this.closest('form').querySelector('input[name=score]').value = {{ $maxXp }}"
+                                                class="px-2.5 py-1 rounded-lg bg-white border border-[#FACC15] text-[11px] font-black text-[#854D0E] cursor-pointer">
+                                            Full ({{ $maxXp }} XP)
+                                        </button>
+                                        <button type="button"
+                                                onclick="this.closest('form').querySelector('input[name=score]').value = {{ (int) round($maxXp * 0.75) }}"
+                                                class="px-2.5 py-1 rounded-lg bg-white border border-[#FACC15] text-[11px] font-black text-[#854D0E] cursor-pointer">
+                                            75% ({{ (int) round($maxXp * 0.75) }} XP)
+                                        </button>
+                                        <button type="button"
+                                                onclick="this.closest('form').querySelector('input[name=score]').value = {{ (int) round($maxXp * 0.5) }}"
+                                                class="px-2.5 py-1 rounded-lg bg-white border border-[#FACC15] text-[11px] font-black text-[#854D0E] cursor-pointer">
+                                            50% ({{ (int) round($maxXp * 0.5) }} XP)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                                    <div class="sm:col-span-4">
+                                        <label class="block text-[11px] font-black text-[#854D0E] mb-1">
+                                            XP Points (Max {{ $maxXp }}) *
+                                        </label>
+                                        <input type="number"
+                                               name="score"
+                                               value="{{ old('score', $submission->score ?? $maxXp) }}"
+                                               min="0"
+                                               max="{{ $maxXp }}"
+                                               required
+                                               class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#FACC15] bg-white font-black text-sm text-[#0D2B4E]">
+                                    </div>
+
+                                    <div class="sm:col-span-8">
+                                        <label class="block text-[11px] font-black text-[#854D0E] mb-1">
+                                            Teacher Feedback
+                                        </label>
+                                        <input type="text"
+                                               name="teacher_feedback"
+                                               value="{{ old('teacher_feedback', $submission->teacher_feedback) }}"
+                                               placeholder="Great job! Keep up the awesome work..."
+                                               class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#FACC15] bg-white font-bold text-sm text-[#0D2B4E]">
+                                    </div>
+                                </div>
+
+                                <div class="flex justify-end mt-3">
+                                    <button type="submit"
+                                            class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#68CC18] to-[#52B00E] text-white font-display font-bold text-xs sm:text-sm border-2 border-[#46910D] shadow-[0_4px_0_#46910D] hover:-translate-y-0.5 transition cursor-pointer">
+                                        {{ $isGraded ? '🔄 Update Grade & XP' : '✅ Grade & Award XP' }}
+                                    </button>
+                                </div>
+                            </form>
                         </div>
+                    @endforeach
+                </div>
 
-                        <!-- XP Points & Grade Form -->
-                        <form action="{{ route('assignments.grade', $submission->id) }}"
-                              method="POST"
-                              class="p-4 rounded-2xl bg-[#FEFCE8] border-2 border-[#FDE047]">
-                            @csrf
-                            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                                <span class="text-xs font-black uppercase tracking-wider text-[#854D0E]">
-                                    ⭐ Award XP Points &amp; Grade
-                                </span>
-                                <div class="flex items-center gap-1.5">
-                                    <button type="button"
-                                            onclick="this.closest('form').querySelector('input[name=score]').value = {{ $maxXp }}"
-                                            class="px-2.5 py-1 rounded-lg bg-white border border-[#FACC15] text-[11px] font-black text-[#854D0E] cursor-pointer">
-                                        Full ({{ $maxXp }} XP)
-                                    </button>
-                                    <button type="button"
-                                            onclick="this.closest('form').querySelector('input[name=score]').value = {{ (int) round($maxXp * 0.75) }}"
-                                            class="px-2.5 py-1 rounded-lg bg-white border border-[#FACC15] text-[11px] font-black text-[#854D0E] cursor-pointer">
-                                        75% ({{ (int) round($maxXp * 0.75) }} XP)
-                                    </button>
-                                    <button type="button"
-                                            onclick="this.closest('form').querySelector('input[name=score]').value = {{ (int) round($maxXp * 0.5) }}"
-                                            class="px-2.5 py-1 rounded-lg bg-white border border-[#FACC15] text-[11px] font-black text-[#854D0E] cursor-pointer">
-                                        50% ({{ (int) round($maxXp * 0.5) }} XP)
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                                <div class="sm:col-span-4">
-                                    <label class="block text-[11px] font-black text-[#854D0E] mb-1">
-                                        XP Points (Max {{ $maxXp }}) *
-                                    </label>
-                                    <input type="number"
-                                           name="score"
-                                           value="{{ old('score', $submission->score ?? $maxXp) }}"
-                                           min="0"
-                                           max="{{ $maxXp }}"
-                                           required
-                                           class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#FACC15] bg-white font-black text-sm text-[#0D2B4E]">
-                                </div>
-
-                                <div class="sm:col-span-8">
-                                    <label class="block text-[11px] font-black text-[#854D0E] mb-1">
-                                        Teacher Feedback
-                                    </label>
-                                    <input type="text"
-                                           name="teacher_feedback"
-                                           value="{{ old('teacher_feedback', $submission->teacher_feedback) }}"
-                                           placeholder="Great job! Keep up the awesome work..."
-                                           class="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#FACC15] bg-white font-bold text-sm text-[#0D2B4E]">
-                                </div>
-                            </div>
-
-                            <div class="flex justify-end mt-3">
-                                <button type="submit"
-                                        class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#68CC18] to-[#52B00E] text-white font-display font-bold text-xs sm:text-sm border-2 border-[#46910D] shadow-[0_4px_0_#46910D] hover:-translate-y-0.5 transition cursor-pointer">
-                                    {{ $isGraded ? '🔄 Update Grade & XP' : '✅ Grade & Award XP' }}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                @endforeach
+                <div id="submissions-empty-filter" class="hidden card-tactile text-center py-8">
+                    <div class="text-3xl mb-1">🔍</div>
+                    <p class="font-display text-base font-bold text-[#0D2B4E]">No submissions match this filter</p>
+                </div>
             @endif
         </div>
 
@@ -259,4 +374,27 @@
         </div>
     </div>
 </div>
+
+<script>
+function filterSubmissions(status, activeBtn) {
+    document.querySelectorAll('.submission-filter-btn').forEach(btn => {
+        btn.classList.remove('bg-[#0066D6]', 'text-white');
+        btn.classList.add('text-slate-600', 'hover:bg-[#F2FAFF]');
+    });
+    activeBtn.classList.add('bg-[#0066D6]', 'text-white');
+    activeBtn.classList.remove('text-slate-600', 'hover:bg-[#F2FAFF]');
+
+    let visibleCount = 0;
+    document.querySelectorAll('.submission-card').forEach(card => {
+        const show = status === 'all' || card.dataset.status === status;
+        card.classList.toggle('hidden', !show);
+        if (show) visibleCount++;
+    });
+
+    const emptyNotice = document.getElementById('submissions-empty-filter');
+    if (emptyNotice) {
+        emptyNotice.classList.toggle('hidden', visibleCount > 0);
+    }
+}
+</script>
 @endsection
