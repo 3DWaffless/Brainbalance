@@ -222,7 +222,7 @@
         border: 3px dashed #38BDF8;
         background: linear-gradient(180deg, #F5FAFF 0%, #EBF5FF 100%);
         border-radius: 20px;
-        padding: 22px 18px;
+        padding: 20px 16px;
         text-align: center;
         cursor: pointer;
         transition: border-color 0.18s ease, transform 0.18s ease;
@@ -432,6 +432,65 @@
         box-shadow: 0 3px 0 var(--bb-blue-deep);
     }
 
+    .bulk-type-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 9px 12px;
+        border-radius: 16px;
+        border: 2px solid var(--bb-border);
+        background: #FFFFFF;
+        box-shadow: 0 3px 0 #E0EEFF;
+        transition: border-color 0.15s ease;
+    }
+
+    .bulk-type-row:hover {
+        border-color: #60A5FA;
+    }
+
+    .bulk-type-count-input {
+        width: 54px;
+        padding: 5px 6px;
+        border-radius: 10px;
+        border: 2px solid #93C5FD;
+        background: #F5FAFF;
+        font-size: 12.5px;
+        font-weight: 900;
+        color: var(--bb-ink);
+        text-align: center;
+        outline: none;
+    }
+
+    .bulk-type-count-input:focus {
+        border-color: var(--bb-blue);
+        background: #FFFFFF;
+    }
+
+    .btn-bulk-add-single {
+        padding: 6px 11px;
+        border-radius: 11px;
+        border: 2px solid var(--bb-blue-deep);
+        background: linear-gradient(135deg, #0066D6 0%, #1DC4DF 100%);
+        color: #FFFFFF;
+        font-size: 11.5px;
+        font-weight: 900;
+        cursor: pointer;
+        box-shadow: 0 2px 0 var(--bb-blue-deep);
+        transition: transform 0.1s ease;
+        white-space: nowrap;
+    }
+
+    .btn-bulk-add-single:hover {
+        filter: brightness(1.05);
+        transform: translateY(-1px);
+    }
+
+    .btn-bulk-add-single:active {
+        transform: translateY(1px);
+        box-shadow: none;
+    }
+
     .question-card {
         background: #FFFFFF;
         border: 3px solid var(--bb-border);
@@ -480,7 +539,7 @@
 
     .bank-drawer {
         width: 100%;
-        max-width: 720px;
+        max-width: 740px;
         height: 100%;
         background: var(--bb-surface);
         border-left: 4px solid var(--bb-cyan);
@@ -770,19 +829,62 @@
 
                     <div id="questionsContainer"></div>
 
-                    <!-- Add Question Type Selector Bar -->
-                    <div class="p-5 rounded-3xl border-3 border-dashed border-[#38BDF8] bg-[#F5FAFF] text-center mb-5">
-                        <div class="text-[11px] font-black uppercase tracking-wider text-[#0066D6] mb-3">
-                            ➕ Add a New Question by Type
+                    <!-- Per-Question-Type Multi-Add Selector Bar -->
+                    <div class="p-5 rounded-3xl border-3 border-dashed border-[#38BDF8] bg-[#F5FAFF] mb-5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div>
+                                <div class="text-[11px] font-black uppercase tracking-wider text-[#0066D6]">
+                                    ➕ Add Blank Questions by Type
+                                </div>
+                                <div class="text-[11px] font-bold text-[#4A688A]">
+                                    Set how many blank questions to insert for a specific type and click <strong>+ Add</strong>.
+                                </div>
+                            </div>
+                            <button type="button"
+                                    onclick="addAllSpecifiedQuestionTypes()"
+                                    class="px-3.5 py-2 rounded-xl bg-white border-2 border-[#93C5FD] text-[#0066D6] hover:bg-[#EBF5FF] font-black text-xs cursor-pointer shadow-xs">
+                                ➕ Add All Above Counts
+                            </button>
                         </div>
-                        <div class="flex flex-wrap justify-center gap-2">
-                            <button type="button" class="type-pill-btn" onclick="addQuestionCard({ type: 'multiple_choice' })">🔘 Multiple Choice</button>
-                            <button type="button" class="type-pill-btn" onclick="addQuestionCard({ type: 'multiple_select' })">☑️ Multiple Select</button>
-                            <button type="button" class="type-pill-btn" onclick="addQuestionCard({ type: 'true_false' })">⚖️ True / False</button>
-                            <button type="button" class="type-pill-btn" onclick="addQuestionCard({ type: 'matching' })">🔗 Matching</button>
-                            <button type="button" class="type-pill-btn" onclick="addQuestionCard({ type: 'fill_blank' })">✏️ Fill-in-the-Blank</button>
-                            <button type="button" class="type-pill-btn" onclick="addQuestionCard({ type: 'short_answer' })">💬 Short Answer</button>
-                            <button type="button" class="type-pill-btn" onclick="addQuestionCard({ type: 'essay' })">📝 Essay</button>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            @php
+                                $bulkAddTypes = [
+                                    ['key' => 'multiple_choice', 'icon' => '🔘', 'label' => 'Multiple Choice'],
+                                    ['key' => 'multiple_select', 'icon' => '☑️', 'label' => 'Multiple Select'],
+                                    ['key' => 'true_false',      'icon' => '⚖️', 'label' => 'True / False'],
+                                    ['key' => 'matching',        'icon' => '🔗', 'label' => 'Matching'],
+                                    ['key' => 'fill_blank',      'icon' => '✏️', 'label' => 'Fill-in-the-Blank'],
+                                    ['key' => 'short_answer',    'icon' => '💬', 'label' => 'Short Answer'],
+                                    ['key' => 'essay',           'icon' => '📝', 'label' => 'Essay'],
+                                ];
+                            @endphp
+                            @foreach($bulkAddTypes as $bType)
+                                <div class="bulk-type-row">
+                                    <button type="button"
+                                            onclick="addQuestionCard({ type: '{{ $bType['key'] }}' })"
+                                            title="Click to quickly add 1 {{ $bType['label'] }} question"
+                                            class="text-left text-xs font-black text-[#0D2B4E] hover:text-[#0066D6] cursor-pointer flex items-center gap-1.5 min-w-0 truncate bg-transparent border-0 p-0">
+                                        <span>{{ $bType['icon'] }}</span>
+                                        <span class="truncate">{{ $bType['label'] }}</span>
+                                    </button>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <input type="number"
+                                               id="bulkAddCount_{{ $bType['key'] }}"
+                                               data-bulk-type="{{ $bType['key'] }}"
+                                               class="bulk-type-count-input"
+                                               value="1"
+                                               min="1"
+                                               max="30"
+                                               aria-label="Number of {{ $bType['label'] }} questions to add">
+                                        <button type="button"
+                                                onclick="addMultipleQuestionsOfType('{{ $bType['key'] }}')"
+                                                class="btn-bulk-add-single">
+                                            + Add
+                                        </button>
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
                     </div>
 
@@ -802,7 +904,7 @@
 </div>
 
 {{-- =========================================================================
-     AI QUESTION GENERATOR DRAWER (MATCHES QUESTION BANK FORMATTING)
+     AI QUESTION GENERATOR DRAWER (MULTI-FORMAT MATH & ENGLISH NOTE READER)
      ========================================================================= --}}
 <div id="aiGeneratorOverlay" class="bank-overlay" onclick="if(event.target===this) closeAiGenerator()">
     <div class="bank-drawer">
@@ -811,7 +913,7 @@
         <div class="p-5 bg-white border-b-2 border-[#C7E0FF]">
             <div class="flex items-center justify-between gap-3">
                 <div>
-                    <div class="text-[11px] font-black uppercase tracking-wider text-[#0066D6]">Groq AI Lesson Analyzer</div>
+                    <div class="text-[11px] font-black uppercase tracking-wider text-[#0066D6]">Groq AI Multi-Format Note Reader • Math &amp; English</div>
                     <h2 class="font-display text-2xl font-bold text-[#0D2B4E]">AI Question Generator</h2>
                 </div>
                 <button type="button" onclick="closeAiGenerator()" class="w-10 h-10 rounded-2xl bg-[#F5FAFF] border-2 border-[#C7E0FF] font-black text-lg text-[#0D2B4E] hover:bg-[#EBF5FF] hover:border-[#0066D6] cursor-pointer">
@@ -821,37 +923,56 @@
         </div>
 
         <div class="flex-1 overflow-y-auto p-5 space-y-5">
-            {{-- 1. Source File Selection (Computer Upload OR Published Class Files) --}}
+            {{-- 1. Multi-Format Source Selection (Computer Upload, Published Class Files, OR Pasted Notes) --}}
             <div class="bg-white rounded-3xl border-2.5 border-[#C7E0FF] p-4 shadow-xs">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span class="form-label text-[#0D2B4E]">1. Choose Lesson Source File</span>
-                    <div class="flex gap-1.5">
+                    <span class="form-label text-[#0D2B4E]">1. Choose Lesson Notes or Media Source</span>
+                    <div class="flex flex-wrap gap-1.5">
                         <button type="button" id="aiSrcComputerBtn" class="type-pill-btn active" onclick="switchAiSourceTab('computer')">
                             💻 From Computer
                         </button>
                         <button type="button" id="aiSrcClassBtn" class="type-pill-btn" onclick="switchAiSourceTab('class')">
-                            📚 Published Class Files ({{ $publishedModulesCount }})
+                            📚 Class Files ({{ $publishedModulesCount }})
+                        </button>
+                        <button type="button" id="aiSrcNotesBtn" class="type-pill-btn" onclick="switchAiSourceTab('notes')">
+                            📝 Paste Notes / Text
                         </button>
                     </div>
                 </div>
 
-                {{-- Source Tab A: Computer Upload --}}
+                {{-- Source Tab A: Computer Upload (Scanned PDFs, Images/Equations, Office Docs, Audio, Video) --}}
                 <div id="aiSourceComputerPane">
                     <label class="file-dropzone block">
                         <div class="w-11 h-11 mx-auto mb-2 rounded-2xl bg-white border-2 border-[#C7E0FF] shadow-xs flex items-center justify-center text-xl">
                             📄
                         </div>
-                        <div class="text-xs font-black text-[#0066D6] mb-1" id="aiComputerFileLabel">
-                            Click to choose any lesson file or picture from your computer
+                        <div class="text-xs font-black text-[#0066D6] mb-1.5" id="aiComputerFileLabel">
+                            Click to choose any lesson file, scanned PDF, worksheet photo, audio, or video
                         </div>
                         <input type="file"
                                id="aiModuleFileInput"
                                onchange="onAiComputerFileSelected(this)"
                                class="hidden">
-                        <div class="text-[11px] font-bold text-[#4A688A]">
-                            Supports any file: Photos/Images, PDF, Word, PowerPoint, Excel, Text, Audio, and Video
+                        <div class="flex flex-wrap justify-center gap-1.5 mt-2">
+                            <span class="px-2 py-0.5 rounded-lg bg-white border border-[#BAE6FD] text-[10.5px] font-extrabold text-[#0369A1]">📑 PDF &amp; Scanned PDFs</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-white border border-[#BAE6FD] text-[10.5px] font-extrabold text-[#0369A1]">🖼️ Photos &amp; Equations</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-white border border-[#BAE6FD] text-[10.5px] font-extrabold text-[#0369A1]">📊 Word / PPT / Excel</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-white border border-[#BAE6FD] text-[10.5px] font-extrabold text-[#0369A1]">🎧 Audio &amp; 🎬 Video</span>
                         </div>
                     </label>
+
+                    <div id="aiDetectedFormatBanner" style="display: none;" class="mt-2.5 px-3.5 py-2 rounded-2xl bg-[#F0F9FF] border-2 border-[#BAE6FD] text-xs font-extrabold text-[#0369A1] flex items-center justify-between gap-2">
+                        <span id="aiDetectedFormatText"></span>
+                        <button type="button" onclick="clearAiComputerFile()" class="text-[11px] font-black text-[#DC2626] underline cursor-pointer bg-transparent border-0">Clear</button>
+                    </div>
+
+                    <div class="mt-3">
+                        <label class="form-label mb-1 block">Optional Extra Notes / Passage Context (Combined with File)</label>
+                        <textarea id="aiSupplementaryNotesInput"
+                                  rows="2"
+                                  placeholder="Optional: Paste extra reading passages, math formulas, or teacher notes to combine with your uploaded file..."
+                                  class="form-control text-xs bg-[#F5FAFF]"></textarea>
+                    </div>
                 </div>
 
                 {{-- Source Tab B: Published Class Files --}}
@@ -863,14 +984,54 @@
                            class="form-control mb-2.5">
                     <div id="aiClassModulesList" class="max-h-48 overflow-y-auto space-y-2 pr-1"></div>
                 </div>
+
+                {{-- Source Tab C: Direct Pasted Notes / Text --}}
+                <div id="aiSourceNotesPane" style="display: none;">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label class="form-label text-[#0D2B4E]">Paste Math Problems, Formulas, or English Reading Notes *</label>
+                        <span id="aiPastedNotesCharCount" class="text-[11px] font-black text-[#4A688A]">0 chars</span>
+                    </div>
+                    <textarea id="aiPastedNotesInput"
+                              rows="6"
+                              oninput="updateAiPastedNotesCounter()"
+                              placeholder="Paste your lesson notes here...&#10;• Math example: Fractions, decimals, word problems, geometry formulas, step-by-step solutions&#10;• English example: Short stories, reading comprehension passages, vocabulary lists, grammar rules"
+                              class="form-control text-xs bg-[#F5FAFF]"></textarea>
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                        <span class="px-2.5 py-1 rounded-xl bg-[#EBF5FF] border border-[#93C5FD] text-[10.5px] font-extrabold text-[#0066D6]">
+                            📐 Supports Math notation, fractions &amp; multi-step problems
+                        </span>
+                        <span class="px-2.5 py-1 rounded-xl bg-[#ECFCCB] border border-[#BEF264] text-[10.5px] font-extrabold text-[#3E8708]">
+                            📖 Supports English passages, vocabulary &amp; grammar
+                        </span>
+                    </div>
+                </div>
             </div>
 
-            {{-- 2. Question Type Counts Selector --}}
+            {{-- 2. Subject Focus (Math & English) + Question Type Counts Selector --}}
             <div class="bg-white rounded-3xl border-2.5 border-[#C7E0FF] p-4 shadow-xs">
+                <div class="mb-3 pb-3 border-b border-dashed border-[#C7E0FF]">
+                    <span class="form-label text-[#0D2B4E] block mb-1.5">2. Subject Focus &amp; Custom Guidance</span>
+                    <div class="flex flex-wrap gap-1.5 mb-2.5" id="aiFocusSubjectPills">
+                        <button type="button" class="type-pill-btn active" data-focus="auto" onclick="setAiFocusSubject('auto', this)">
+                            ✨ Auto-Detect Subject
+                        </button>
+                        <button type="button" class="type-pill-btn" data-focus="math" onclick="setAiFocusSubject('math', this)">
+                            📐 Math (Equations &amp; Problem Solving)
+                        </button>
+                        <button type="button" class="type-pill-btn" data-focus="english" onclick="setAiFocusSubject('english', this)">
+                            📖 English (Comprehension &amp; Grammar)
+                        </button>
+                    </div>
+                    <input type="text"
+                           id="aiFocusPromptInput"
+                           placeholder="Optional focus instruction (e.g. 'Focus on word problems with fractions' or 'Include vocabulary context clues')..."
+                           class="form-control py-2 text-xs bg-[#F5FAFF]">
+                </div>
+
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <div>
-                        <span class="form-label text-[#0D2B4E] block">2. Choose Question Types &amp; Counts</span>
-                        <span class="text-[11px] font-bold text-[#4A688A]">Set how many questions AI should generate for each type</span>
+                        <span class="form-label text-[#0D2B4E] block">3. Choose Question Types &amp; Counts</span>
+                        <span class="text-[11px] font-bold text-[#4A688A]">Set how many questions Groq AI should generate for each type</span>
                     </div>
                     <span class="px-3 py-1 rounded-full bg-[#EBF5FF] border-2 border-[#93C5FD] text-xs font-black text-[#0066D6]">
                         Total: <span id="aiRequestedTotalCount">5</span> question(s)
@@ -1017,6 +1178,7 @@
 
     // AI Generator Drawer State
     let aiSourceMode = PRESELECTED_MODULE_ID ? 'class' : 'computer';
+    let aiFocusSubject = 'auto';
     let selectedClassModuleId = PRESELECTED_MODULE_ID;
     let aiGeneratedPool = [];
     const selectedAiIndices = new Set();
@@ -1672,6 +1834,82 @@
     }
 
     /* =========================================================================
+       PER-QUESTION-TYPE MULTI-ADD HELPERS
+       ========================================================================= */
+    function clearSingleUntouchedPlaceholderCard() {
+        const container = document.getElementById('questionsContainer');
+        if (container && container.children.length === 1) {
+            const onlyCard = container.firstElementChild;
+            const firstText = onlyCard.querySelector('.q-text-field')?.value.trim() || '';
+            const firstId = onlyCard.querySelector('.q-id-field')?.value.trim() || '';
+            if (firstText === '' && firstId === '') {
+                container.innerHTML = '';
+            }
+        }
+    }
+
+    function addMultipleQuestionsOfType(type) {
+        if (!TYPE_CONFIG[type]) return;
+        const countInput = document.getElementById('bulkAddCount_' + type);
+        const count = Math.max(1, Math.min(30, parseInt(countInput?.value, 10) || 1));
+        if (countInput) {
+            countInput.value = count;
+        }
+
+        clearSingleUntouchedPlaceholderCard();
+
+        const container = document.getElementById('questionsContainer');
+        const startIndex = container.children.length;
+
+        for (let i = 0; i < count; i++) {
+            addQuestionCard({ type }, true);
+        }
+
+        markDraftDirty(true);
+
+        const firstAdded = container.children[startIndex];
+        if (firstAdded) {
+            firstAdded.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+
+    function addAllSpecifiedQuestionTypes() {
+        const inputs = Array.from(document.querySelectorAll('.bulk-type-count-input'));
+        const plan = [];
+
+        inputs.forEach(inp => {
+            const type = inp.dataset.bulkType;
+            const count = Math.max(0, Math.min(30, parseInt(inp.value, 10) || 0));
+            if (type && TYPE_CONFIG[type] && count > 0) {
+                plan.push({ type, count });
+            }
+        });
+
+        if (!plan.length) {
+            alert('Enter at least 1 question count in any question type box first.');
+            return;
+        }
+
+        clearSingleUntouchedPlaceholderCard();
+
+        const container = document.getElementById('questionsContainer');
+        const startIndex = container.children.length;
+
+        plan.forEach(item => {
+            for (let i = 0; i < item.count; i++) {
+                addQuestionCard({ type: item.type }, true);
+            }
+        });
+
+        markDraftDirty(true);
+
+        const firstAdded = container.children[startIndex];
+        if (firstAdded) {
+            firstAdded.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+
+    /* =========================================================================
        QUESTIONNAIRE BUILDER CARDS
        ========================================================================= */
     function addQuestionCard(preset = {}, skipDirty = false) {
@@ -2073,10 +2311,26 @@
     }
 
     /* =========================================================================
-       AI QUESTION GENERATOR DRAWER
+       AI QUESTION GENERATOR DRAWER (MULTI-FORMAT MATH & ENGLISH NOTE READER)
        ========================================================================= */
+    function inferSubjectFocusFromInput() {
+        const subj = (document.getElementById('quizSubjectInput')?.value || '').toLowerCase();
+        if (/\b(math|algebra|geometry|arithmetic|calculus|fraction|number)\b/.test(subj)) {
+            return 'math';
+        }
+        if (/\b(english|reading|grammar|literature|language|vocabulary|writing)\b/.test(subj)) {
+            return 'english';
+        }
+        return 'auto';
+    }
+
     function openAiGenerator() {
         document.getElementById('aiGeneratorOverlay').classList.add('open');
+        const inferred = inferSubjectFocusFromInput();
+        const matchingPill = document.querySelector(`#aiFocusSubjectPills [data-focus="${inferred}"]`);
+        if (matchingPill) {
+            setAiFocusSubject(inferred, matchingPill);
+        }
         renderAiTypeCounters();
         switchAiSourceTab(aiSourceMode);
         renderAiClassModules();
@@ -2086,33 +2340,100 @@
         document.getElementById('aiGeneratorOverlay').classList.remove('open');
     }
 
+    function setAiFocusSubject(focusKey, btn) {
+        aiFocusSubject = focusKey || 'auto';
+        document.querySelectorAll('#aiFocusSubjectPills .type-pill-btn').forEach(b => b.classList.remove('active'));
+        if (btn) {
+            btn.classList.add('active');
+        }
+    }
+
     function switchAiSourceTab(mode) {
         aiSourceMode = mode;
         const compBtn = document.getElementById('aiSrcComputerBtn');
         const clsBtn = document.getElementById('aiSrcClassBtn');
+        const notesBtn = document.getElementById('aiSrcNotesBtn');
+
         const compPane = document.getElementById('aiSourceComputerPane');
         const clsPane = document.getElementById('aiSourceClassPane');
+        const notesPane = document.getElementById('aiSourceNotesPane');
 
-        if (mode === 'computer') {
-            compBtn.classList.add('active');
-            clsBtn.classList.remove('active');
-            compPane.style.display = 'block';
-            clsPane.style.display = 'none';
-        } else {
-            clsBtn.classList.add('active');
-            compBtn.classList.remove('active');
-            clsPane.style.display = 'block';
-            compPane.style.display = 'none';
+        [compBtn, clsBtn, notesBtn].forEach(b => b?.classList.remove('active'));
+        [compPane, clsPane, notesPane].forEach(p => {
+            if (p) p.style.display = 'none';
+        });
+
+        if (mode === 'class') {
+            clsBtn?.classList.add('active');
+            if (clsPane) clsPane.style.display = 'block';
             renderAiClassModules();
+        } else if (mode === 'notes') {
+            notesBtn?.classList.add('active');
+            if (notesPane) notesPane.style.display = 'block';
+            updateAiPastedNotesCounter();
+        } else {
+            aiSourceMode = 'computer';
+            compBtn?.classList.add('active');
+            if (compPane) compPane.style.display = 'block';
         }
+    }
+
+    function updateAiPastedNotesCounter() {
+        const txt = document.getElementById('aiPastedNotesInput')?.value || '';
+        const counter = document.getElementById('aiPastedNotesCharCount');
+        if (counter) {
+            counter.textContent = `${txt.trim().length.toLocaleString()} chars`;
+        }
+    }
+
+    function detectAiFilePipelineLabel(fileName) {
+        const ext = (fileName.split('.').pop() || '').toLowerCase();
+        if (ext === 'pdf') {
+            return '📑 PDF & Scanned/Image PDF Reader (Auto-OCR + Text Extraction)';
+        }
+        if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'heic', 'tiff', 'tif'].includes(ext)) {
+            return '👁️ Groq Vision Reader (Handwritten Notes, Math Equations & Diagrams)';
+        }
+        if (['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'odt', 'ods', 'odp', 'rtf'].includes(ext)) {
+            return '📊 Office Document Parser (Word, Slides & Spreadsheets)';
+        }
+        if (['mp3', 'wav', 'm4a', 'ogg', 'aac', 'flac', 'opus', 'wma'].includes(ext)) {
+            return '🎧 Groq Whisper Audio Transcriber (Spoken Lesson & Dictation)';
+        }
+        if (['mp4', 'webm', 'mov', 'avi', 'mkv', 'm4v'].includes(ext)) {
+            return '🎬 Video Audio-Track Transcriber & Lesson Analyzer';
+        }
+        return '📝 Structured Text & Notes Reader';
     }
 
     function onAiComputerFileSelected(input) {
         const label = document.getElementById('aiComputerFileLabel');
+        const banner = document.getElementById('aiDetectedFormatBanner');
+        const formatText = document.getElementById('aiDetectedFormatText');
+
         if (input.files && input.files[0]) {
-            label.textContent = `✅ Selected: ${input.files[0].name}`;
+            const file = input.files[0];
+            const sizeKb = Math.max(1, Math.round(file.size / 1024));
+            label.textContent = `✅ Selected: ${file.name} (${sizeKb.toLocaleString()} KB)`;
+            if (banner && formatText) {
+                formatText.textContent = detectAiFilePipelineLabel(file.name);
+                banner.style.display = 'flex';
+            }
         } else {
-            label.textContent = 'Click to choose any lesson file or picture from your computer';
+            clearAiComputerFile();
+        }
+    }
+
+    function clearAiComputerFile() {
+        const input = document.getElementById('aiModuleFileInput');
+        const label = document.getElementById('aiComputerFileLabel');
+        const banner = document.getElementById('aiDetectedFormatBanner');
+        if (input) input.value = '';
+        if (label) {
+            label.textContent = 'Click to choose any lesson file, scanned PDF, worksheet photo, audio, or video';
+        }
+        if (banner) {
+            banner.style.display = 'none';
         }
     }
 
@@ -2129,7 +2450,7 @@
         if (!CLASS_MODULES.length) {
             container.innerHTML = `
                 <div class="p-4 text-center rounded-2xl bg-[#F5FAFF] border-2 border-dashed border-[#C7E0FF]">
-                    <div class="text-xs font-extrabold text-[#4A688A]">No published files found in your classes yet. Switch to "From Computer" to upload a file!</div>
+                    <div class="text-xs font-extrabold text-[#4A688A]">No published files found in your classes yet. Switch to "From Computer" or "Paste Notes / Text"!</div>
                 </div>`;
             return;
         }
@@ -2148,12 +2469,16 @@
 
         container.innerHTML = filtered.map(m => {
             const isSelected = Number(selectedClassModuleId) === Number(m.id);
+            const extBadge = ((m.file_name || 'FILE').split('.').pop() || 'FILE').toUpperCase();
             return `
                 <div onclick="selectClassModuleForAi(${m.id})"
                      class="flex items-center justify-between gap-3 p-3 rounded-2xl border-2 ${isSelected ? 'border-[#0066D6] bg-[#EBF5FF]' : 'border-[#E2E8F0] bg-white hover:border-[#38BDF8]'} cursor-pointer">
                     <div class="min-w-0 flex-1">
-                        <div class="text-xs font-black text-[#0D2B4E] truncate">📚 ${escapeHtml(m.title)}</div>
-                        <div class="text-[11px] font-bold text-[#4A688A] truncate">${escapeHtml(m.file_name || 'Attached Module')} • ${escapeHtml(m.class_name || 'Class')}</div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-1.5 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[10px] font-black shrink-0">${escapeHtml(extBadge)}</span>
+                            <span class="text-xs font-black text-[#0D2B4E] truncate">${escapeHtml(m.title)}</span>
+                        </div>
+                        <div class="text-[11px] font-bold text-[#4A688A] truncate mt-0.5">${escapeHtml(m.file_name || 'Attached Module')} • ${escapeHtml(m.class_name || 'Class')}</div>
                     </div>
                     <span class="px-2.5 py-1 rounded-xl text-[11px] font-black shrink-0 ${isSelected ? 'bg-[#0066D6] text-white' : 'bg-[#F5FAFF] text-[#0066D6] border border-[#C7E0FF]'}">
                         ${isSelected ? '✓ Selected' : 'Use File'}
@@ -2203,6 +2528,84 @@
         renderAiTypeCounters();
     }
 
+    /* Client-side scanned PDF helper: renders up to 3 pages as JPEG snapshots if PDF lacks embedded text */
+    let pdfJsLoaderPromise = null;
+    function loadPdfJsForScannedFallback() {
+        if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+        if (pdfJsLoaderPromise) return pdfJsLoaderPromise;
+
+        pdfJsLoaderPromise = new Promise((resolve) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+            script.async = true;
+            const timer = setTimeout(() => resolve(null), 4500);
+            script.onload = () => {
+                clearTimeout(timer);
+                if (window.pdfjsLib) {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                        'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+                    resolve(window.pdfjsLib);
+                } else {
+                    resolve(null);
+                }
+            };
+            script.onerror = () => {
+                clearTimeout(timer);
+                resolve(null);
+            };
+            document.head.appendChild(script);
+        });
+
+        return pdfJsLoaderPromise;
+    }
+
+    async function extractScannedPdfPageSnapshots(file) {
+        try {
+            if (!file || !file.name.toLowerCase().endsWith('.pdf') || file.size > 25 * 1024 * 1024) {
+                return [];
+            }
+            const pdfjs = await loadPdfJsForScannedFallback();
+            if (!pdfjs) return [];
+
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
+            const maxPages = Math.min(pdf.numPages || 0, 3);
+            let extractedTextChars = 0;
+
+            for (let p = 1; p <= maxPages; p++) {
+                const page = await pdf.getPage(p);
+                const textContent = await page.getTextContent();
+                const pageStr = (textContent.items || []).map(it => it.str || '').join('').trim();
+                extractedTextChars += pageStr.length;
+            }
+
+            // If embedded selectable text exists, server-side PDF parser handles it directly
+            if (extractedTextChars >= 60) {
+                return [];
+            }
+
+            // Otherwise this is a scanned/image PDF — render up to 3 pages as JPEGs for Groq Vision OCR
+            const snapshots = [];
+            for (let p = 1; p <= maxPages; p++) {
+                const page = await pdf.getPage(p);
+                const viewport = page.getViewport({ scale: 1.4 });
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.floor(viewport.width);
+                canvas.height = Math.floor(viewport.height);
+                const ctx = canvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport }).promise;
+
+                const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.82));
+                if (blob) {
+                    snapshots.push({ blob, filename: `scanned_page_${p}.jpg` });
+                }
+            }
+            return snapshots;
+        } catch (e) {
+            return [];
+        }
+    }
+
     async function runAiGeneration() {
         const errBox = document.getElementById('aiErrorBox');
         errBox.style.display = 'none';
@@ -2215,8 +2618,11 @@
         }
 
         const fileInput = document.getElementById('aiModuleFileInput');
-        if (aiSourceMode === 'computer' && (!fileInput.files || !fileInput.files[0])) {
-            errBox.textContent = '⚠️ Please select a lesson file or picture from your computer first.';
+        const supplementaryNotes = (document.getElementById('aiSupplementaryNotesInput')?.value || '').trim();
+        const pastedNotes = (document.getElementById('aiPastedNotesInput')?.value || '').trim();
+
+        if (aiSourceMode === 'computer' && (!fileInput.files || !fileInput.files[0]) && supplementaryNotes.length < 15) {
+            errBox.textContent = '⚠️ Please select a lesson file/picture from your computer (or enter at least 15 characters of notes).';
             errBox.style.display = 'block';
             return;
         }
@@ -2225,11 +2631,16 @@
             errBox.style.display = 'block';
             return;
         }
+        if (aiSourceMode === 'notes' && pastedNotes.length < 15) {
+            errBox.textContent = '⚠️ Please paste at least 15 characters of Math or English notes first.';
+            errBox.style.display = 'block';
+            return;
+        }
 
         const btn = document.getElementById('btnRunAiGenerate');
         const originalHtml = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '⏳ Generating with Groq AI...';
+        btn.innerHTML = '⏳ Reading Notes & Generating...';
 
         try {
             const formData = new FormData();
@@ -2237,6 +2648,9 @@
             formData.append('class_id', document.getElementById('manualClassId')?.value || '');
             formData.append('quiz_title', document.getElementById('quizTitleInput')?.value || 'AI Generated Quiz');
             formData.append('subject', document.getElementById('quizSubjectInput')?.value || 'General');
+            formData.append('source_mode', aiSourceMode);
+            formData.append('focus_subject', aiFocusSubject);
+            formData.append('ai_instructions', (document.getElementById('aiFocusPromptInput')?.value || '').trim());
             formData.append('difficulty', document.getElementById('aiDifficultySelect')?.value || 'mixed');
             formData.append('question_count', totalRequested);
 
@@ -2244,10 +2658,27 @@
                 formData.append(`type_counts[${k}]`, v);
             });
 
-            if (aiSourceMode === 'computer' && fileInput.files[0]) {
-                formData.append('module_pdf', fileInput.files[0]);
+            if (aiSourceMode === 'computer') {
+                if (fileInput.files && fileInput.files[0]) {
+                    const selectedFile = fileInput.files[0];
+                    formData.append('module_pdf', selectedFile);
+
+                    if (selectedFile.name.toLowerCase().endsWith('.pdf')) {
+                        btn.innerHTML = '🔍 Checking Scanned PDF & Generating...';
+                        const scannedSnapshots = await extractScannedPdfPageSnapshots(selectedFile);
+                        scannedSnapshots.forEach((snap, idx) => {
+                            formData.append(`scanned_pages[${idx}]`, snap.blob, snap.filename);
+                        });
+                        btn.innerHTML = '⏳ Generating with Groq AI...';
+                    }
+                }
+                if (supplementaryNotes !== '') {
+                    formData.append('pasted_notes', supplementaryNotes);
+                }
             } else if (aiSourceMode === 'class' && selectedClassModuleId) {
                 formData.append('module_id', selectedClassModuleId);
+            } else if (aiSourceMode === 'notes') {
+                formData.append('pasted_notes', pastedNotes);
             }
 
             const response = await fetch(GENERATE_URL, {
@@ -2261,7 +2692,7 @@
 
             const data = await response.json();
             if (!response.ok || !Array.isArray(data.questions)) {
-                throw new Error(data.message || 'Failed to generate questions from the selected file.');
+                throw new Error(data.message || 'Failed to generate questions from the selected notes.');
             }
 
             aiGeneratedPool = data.questions;
@@ -2335,11 +2766,7 @@
     function pasteSelectedAiQuestions() {
         if (!selectedAiIndices.size) return;
 
-        const container = document.getElementById('questionsContainer');
-        if (container.children.length === 1) {
-            const firstText = container.querySelector('.q-text-field')?.value.trim();
-            if (!firstText) container.innerHTML = '';
-        }
+        clearSingleUntouchedPlaceholderCard();
 
         aiGeneratedPool.forEach((q, idx) => {
             if (selectedAiIndices.has(idx)) {
@@ -2494,11 +2921,7 @@
             return;
         }
 
-        const container = document.getElementById('questionsContainer');
-        if (container.children.length === 1) {
-            const firstText = container.querySelector('.q-text-field')?.value.trim();
-            if (!firstText) container.innerHTML = '';
-        }
+        clearSingleUntouchedPlaceholderCard();
 
         QUESTION_BANK.forEach(quiz => {
             quiz.questions.forEach(q => {
@@ -2548,7 +2971,7 @@
         const manualForm = document.getElementById('manualForm');
         if (manualForm) {
             manualForm.addEventListener('input', function(e) {
-                if (e.target.id === 'targetStudentSearchInput') {
+                if (e.target.id === 'targetStudentSearchInput' || e.target.classList.contains('bulk-type-count-input')) {
                     return;
                 }
                 if (e.target.id === 'quizTitleInput') {
@@ -2562,7 +2985,7 @@
             });
 
             manualForm.addEventListener('change', function(e) {
-                if (e.target.id === 'targetStudentSearchInput') {
+                if (e.target.id === 'targetStudentSearchInput' || e.target.classList.contains('bulk-type-count-input')) {
                     return;
                 }
                 markDraftDirty(true);

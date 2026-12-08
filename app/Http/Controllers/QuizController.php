@@ -11,9 +11,11 @@ use App\Models\Module;
 use App\Services\GroqService;
 use App\Services\BadgeService;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Log;
@@ -616,6 +618,374 @@ class QuizController extends Controller
         ));
     }
 
+    /* =========================================================================
+       MULTI-FORMAT LESSON READER HELPERS (GROQ VISION, WHISPER & OFFICE XML)
+       ========================================================================= */
+
+    protected function resolveGroqApiKey(): ?string
+    {
+        $key = config('services.groq.key') ?: env('GROQ_API_KEY');
+        return is_string($key) && trim($key) !== '' ? trim($key) : null;
+    }
+
+    protected function createTempTextFile(string $content, array &$cleanupPaths): string
+    {
+        $base = tempnam(sys_get_temp_dir(), 'bb_ai_notes_');
+        $txtPath = $base . '.txt';
+        @unlink($base);
+        file_put_contents($txtPath, $content);
+        $cleanupPaths[] = $txtPath;
+        return $txtPath;
+    }
+
+    protected function buildSubjectFocusInstruction(string $rawSubject, string $focusSubject, string $aiInstructions): string
+    {
+        $subject = trim($rawSubject) !== '' ? trim($rawSubject) : 'General';
+        $parts = [$subject];
+
+        if ($focusSubject === 'math') {
+            $parts[] = 'Subject Focus: Mathematics (emphasize equations, arithmetic/algebraic accuracy, fractions/decimals, geometry, and step-by-step word problem solving)';
+        } elseif ($focusSubject === 'english') {
+            $parts[] = 'Subject Focus: English Language Arts (emphasize reading comprehension, grammar, vocabulary in context, sentence structure, and literary elements)';
+        }
+
+        if (trim($aiInstructions) !== '') {
+            $parts[] = 'Teacher Instructions: ' . trim($aiInstructions);
+        }
+
+        return implode(' | ', $parts);
+    }
+
+    protected function extractTextFromImageViaGroqVision(string $imagePath, string $mimeType, string $focusSubject = 'auto'): string
+    {
+        $apiKey = $this->resolveGroqApiKey();
+        if (!$apiKey || !is_file($imagePath)) {
+            return '';
+        }
+
+        $binary = @file_get_contents($imagePath);
+        if ($binary === false || $binary === '') {
+            return '';
+        }
+
+        $safeMime = str_starts_with($mimeType, 'image/') ? $mimeType : 'image/jpeg';
+        $dataUri = 'data:' . $safeMime . ';base64,' . base64_encode($binary);
+
+        $subjectHint = match ($focusSubject) {
+            'math'    => 'Pay special attention to all numbers, fractions, exponents, algebraic symbols, equations, geometric labels, and word problems.',
+            'english' => 'Pay special attention to reading passages, grammar examples, vocabulary definitions, and comprehension questions.',
+            default   => 'Accurately transcribe all text, math formulas, numbers, tables, and diagram labels.',
+        };
+
+        $prompt = "Extract and transcribe ALL educational text, math equations, problems, passages, and notes visible in this image verbatim. {$subjectHint} Output only the extracted lesson content clearly formatted in plain text without commentary.";
+
+        $models = [
+            'meta-llama/llama-4-scout-17b-16e-instruct',
+            'llama-3.2-90b-vision-preview',
+        ];
+
+        foreach ($models as $model) {
+            try {
+                $response = Http::withToken($apiKey)
+                    ->timeout(60)
+                    ->post('https://api.groq.com/openai/v1/chat/completions', [
+                        'model'       => $model,
+                        'temperature' => 0.1,
+                        'max_tokens'  => 2500,
+                        'messages'    => [
+                            [
+                                'role'    => 'user',
+                                'content' => [
+                                    ['type' => 'text', 'text' => $prompt],
+                                    ['type' => 'image_url', 'image_url' => ['url' => $dataUri]],
+                                ],
+                            ],
+                        ],
+                    ]);
+
+                if ($response->successful()) {
+                    $text = trim((string) data_get($response->json(), 'choices.0.message.content', ''));
+                    if ($text !== '') {
+                        return $text;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning("Groq Vision OCR attempt failed on [{$model}]: " . $e->getMessage());
+            }
+        }
+
+        return '';
+    }
+
+    protected function transcribeMediaViaGroqWhisper(string $mediaPath, string $originalName): string
+    {
+        $apiKey = $this->resolveGroqApiKey();
+        if (!$apiKey || !is_file($mediaPath)) {
+            return '';
+        }
+
+        $stream = @fopen($mediaPath, 'r');
+        if (!$stream) {
+            return '';
+        }
+
+        try {
+            $response = Http::withToken($apiKey)
+                ->timeout(120)
+                ->attach('file', $stream, $originalName ?: basename($mediaPath))
+                ->post('https://api.groq.com/openai/v1/audio/transcriptions', [
+                    'model'           => 'whisper-large-v3-turbo',
+                    'response_format' => 'json',
+                ]);
+
+            if ($response->successful()) {
+                return trim((string) data_get($response->json(), 'text', ''));
+            }
+
+            Log::warning('Groq Whisper transcription HTTP ' . $response->status() . ': ' . $response->body());
+        } catch (\Throwable $e) {
+            Log::warning('Groq Whisper transcription error: ' . $e->getMessage());
+        } finally {
+            if (is_resource($stream)) {
+                @fclose($stream);
+            }
+        }
+
+        return '';
+    }
+
+    protected function extractTextFromOfficeOrRtfFile(string $filePath, string $ext): string
+    {
+        $ext = strtolower($ext);
+
+        if ($ext === 'rtf') {
+            $raw = (string) @file_get_contents($filePath);
+            $plain = preg_replace('/\{\\\\[^{}]+\}|\\\\[a-z]+\d*\s?|[{}]/i', ' ', $raw);
+            return trim((string) preg_replace('/\s+/', ' ', (string) $plain));
+        }
+
+        if (!class_exists(\ZipArchive::class)) {
+            return '';
+        }
+
+        $zip = new \ZipArchive();
+        if ($zip->open($filePath) !== true) {
+            return '';
+        }
+
+        $chunks = [];
+
+        try {
+            if ($ext === 'docx') {
+                $xml = $zip->getFromName('word/document.xml');
+                if ($xml !== false) {
+                    $xml = str_replace(['</w:p>', '</w:tr>', '</w:tc>'], ["\n", "\n", "\t"], $xml);
+                    $chunks[] = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+                }
+            } elseif ($ext === 'pptx') {
+                $slideEntries = [];
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $name = $zip->getNameIndex($i);
+                    if (preg_match('#^ppt/slides/slide(\d+)\.xml$#', $name, $m)) {
+                        $slideEntries[(int) $m[1]] = $name;
+                    }
+                }
+                ksort($slideEntries);
+                foreach ($slideEntries as $num => $entryName) {
+                    $xml = $zip->getFromName($entryName);
+                    if ($xml !== false) {
+                        $xml = str_replace(['</a:p>', '</a:tr>'], ["\n", "\n"], $xml);
+                        $slideText = trim(html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8'));
+                        if ($slideText !== '') {
+                            $chunks[] = "--- Slide {$num} ---\n" . $slideText;
+                        }
+                    }
+                }
+            } elseif ($ext === 'xlsx') {
+                $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+                if ($sharedXml !== false) {
+                    $sharedXml = str_replace('</si>', "\n", $sharedXml);
+                    $chunks[] = html_entity_decode(strip_tags($sharedXml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+                }
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $name = $zip->getNameIndex($i);
+                    if (preg_match('#^xl/worksheets/sheet\d+\.xml$#', $name)) {
+                        $sheetXml = $zip->getFromName($name);
+                        if ($sheetXml !== false) {
+                            $sheetXml = str_replace(['</row>', '</c>'], ["\n", ' '], $sheetXml);
+                            $chunks[] = html_entity_decode(strip_tags($sheetXml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+                        }
+                    }
+                }
+            } elseif (in_array($ext, ['odt', 'odp', 'ods'], true)) {
+                $xml = $zip->getFromName('content.xml');
+                if ($xml !== false) {
+                    $xml = str_replace(['</text:p>', '</table:table-row>'], ["\n", "\n"], $xml);
+                    $chunks[] = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+
+        $combined = trim(implode("\n\n", $chunks));
+        return (string) preg_replace("/\n{3,}/", "\n\n", $combined);
+    }
+
+    /**
+     * Resolves any uploaded file, class module, scanned PDF snapshots, Office document,
+     * image, audio/video lesson, or pasted notes into a clean source file + subject focus
+     * ready for GroqService::generateQuizFromFile().
+     */
+    protected function prepareMultiFormatSourceForGroq(
+        Request $request,
+        $classes,
+        ?Module &$preselectedModule,
+        array &$cleanupPaths
+    ): array {
+        $pastedNotes    = trim((string) $request->input('pasted_notes', ''));
+        $focusSubject   = strtolower(trim((string) $request->input('focus_subject', 'auto')));
+        $aiInstructions = trim((string) $request->input('ai_instructions', ''));
+        $scannedPages   = $request->file('scanned_pages', []);
+
+        $rawFilePath  = null;
+        $originalName = 'lesson_notes.txt';
+
+        if ($request->hasFile('module_pdf')) {
+            $uploaded = $request->file('module_pdf');
+            $rawFilePath = $uploaded->getRealPath();
+            $originalName = $uploaded->getClientOriginalName();
+        } elseif ($request->filled('module_id')) {
+            $preselectedModule = Module::findOrFail($request->module_id);
+            abort_unless($classes->contains('id', $preselectedModule->class_id), 403);
+
+            $disk = $this->resolveModuleDisk($preselectedModule->file_path);
+            if (!$disk) {
+                throw new Exception('The selected class file could not be found on the server.');
+            }
+
+            $originalName = $preselectedModule->file_name ?: basename((string) $preselectedModule->file_path);
+            $ext = strtolower($preselectedModule->file_type ?: pathinfo($originalName, PATHINFO_EXTENSION) ?: 'pdf');
+
+            if ($disk === 'public') {
+                $rawFilePath = Storage::disk('public')->path($preselectedModule->file_path);
+            } else {
+                $tempBase = tempnam(sys_get_temp_dir(), 'bb_quiz_mod_');
+                $tempModPath = $tempBase . '.' . $ext;
+                @unlink($tempBase);
+                file_put_contents($tempModPath, Storage::disk($disk)->get($preselectedModule->file_path));
+                $cleanupPaths[] = $tempModPath;
+                $rawFilePath = $tempModPath;
+            }
+        }
+
+        $effectiveSubject = $this->buildSubjectFocusInstruction(
+            (string) $request->input('subject', 'General'),
+            $focusSubject,
+            $aiInstructions
+        );
+
+        $extractedSections = [];
+
+        // 1. If client-side PDF.js detected a scanned/image-only PDF and attached page snapshots, OCR them via Groq Vision
+        if (is_array($scannedPages) && !empty($scannedPages)) {
+            $pageTexts = [];
+            foreach (array_slice($scannedPages, 0, 5) as $idx => $pageFile) {
+                if ($pageFile instanceof UploadedFile && $pageFile->isValid()) {
+                    $ocr = $this->extractTextFromImageViaGroqVision(
+                        $pageFile->getRealPath(),
+                        $pageFile->getMimeType() ?: 'image/jpeg',
+                        $focusSubject
+                    );
+                    if ($ocr !== '') {
+                        $pageTexts[] = "--- Scanned PDF Page " . ($idx + 1) . " ---\n" . $ocr;
+                    }
+                }
+            }
+            if (!empty($pageTexts)) {
+                $extractedSections[] = "EXTRACTED SCANNED PDF CONTENT:\n" . implode("\n\n", $pageTexts);
+            }
+        }
+
+        // 2. Inspect uploaded/selected file format
+        if ($rawFilePath && is_file($rawFilePath)) {
+            $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+            $imageExts  = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'tif', 'tiff'];
+            $officeExts = ['docx', 'pptx', 'xlsx', 'odt', 'odp', 'ods', 'rtf'];
+            $mediaExts  = ['mp3', 'wav', 'm4a', 'ogg', 'oga', 'aac', 'flac', 'opus', 'wma', 'mp4', 'webm', 'mov', 'avi', 'mkv', 'm4v'];
+
+            if (in_array($ext, $imageExts, true)) {
+                $mime = @mime_content_type($rawFilePath) ?: 'image/jpeg';
+                $visionText = $this->extractTextFromImageViaGroqVision($rawFilePath, $mime, $focusSubject);
+                if ($visionText === '') {
+                    throw new Exception('Could not read text or math equations from the uploaded image. Please upload a clearer photo or paste the notes directly.');
+                }
+                $extractedSections[] = "EXTRACTED IMAGE / WORKSHEET CONTENT ({$originalName}):\n" . $visionText;
+            } elseif (in_array($ext, $officeExts, true)) {
+                $officeText = $this->extractTextFromOfficeOrRtfFile($rawFilePath, $ext);
+                if ($officeText === '') {
+                    throw new Exception("Could not extract readable text from '{$originalName}'. Try saving it as PDF or pasting the notes directly.");
+                }
+                $extractedSections[] = "EXTRACTED DOCUMENT CONTENT ({$originalName}):\n" . $officeText;
+            } elseif (in_array($ext, $mediaExts, true)) {
+                $transcript = $this->transcribeMediaViaGroqWhisper($rawFilePath, $originalName);
+                if ($transcript === '') {
+                    throw new Exception("Could not transcribe audio from '{$originalName}'. Please ensure the file has clear spoken audio and is within the upload size limit.");
+                }
+                $extractedSections[] = "TRANSCRIBED LESSON AUDIO/VIDEO ({$originalName}):\n" . $transcript;
+            } elseif ($ext === 'pdf' && empty($extractedSections) && $pastedNotes === '' && $aiInstructions === '' && $focusSubject === 'auto') {
+                // Standard text-based PDF with no extra notes or OCR overrides: pass straight to GroqService
+                return [
+                    'file_path'     => $rawFilePath,
+                    'original_name' => $originalName,
+                    'subject'       => $effectiveSubject,
+                ];
+            } elseif ($ext !== 'pdf' && empty($extractedSections)) {
+                // Plain text / markdown / CSV / code notes file
+                $plainContent = trim((string) @file_get_contents($rawFilePath));
+                if ($plainContent !== '') {
+                    $extractedSections[] = "LESSON FILE CONTENT ({$originalName}):\n" . $plainContent;
+                }
+            }
+        }
+
+        // 3. Append any pasted or supplementary teacher notes
+        if ($pastedNotes !== '') {
+            $extractedSections[] = "TEACHER LESSON NOTES / PASSAGE:\n" . $pastedNotes;
+        }
+
+        // 4. If we have extracted sections (from OCR, Whisper, Office docs, or pasted notes), bundle into a clean UTF-8 .txt file
+        if (!empty($extractedSections)) {
+            $headerLines = [
+                'SUBJECT: ' . $effectiveSubject,
+            ];
+            if ($aiInstructions !== '') {
+                $headerLines[] = 'SPECIFIC QUESTION GENERATION INSTRUCTIONS: ' . $aiInstructions;
+            }
+
+            $bundle = implode("\n", $headerLines) . "\n\n" . implode("\n\n========================================\n\n", $extractedSections);
+            $bundlePath = $this->createTempTextFile($bundle, $cleanupPaths);
+            $bundleName = pathinfo($originalName, PATHINFO_FILENAME) . '_notes.txt';
+
+            return [
+                'file_path'     => $bundlePath,
+                'original_name' => $bundleName,
+                'subject'       => $effectiveSubject,
+            ];
+        }
+
+        // 5. Fallback for text PDF when focus_subject / ai_instructions were specified
+        if ($rawFilePath && is_file($rawFilePath)) {
+            return [
+                'file_path'     => $rawFilePath,
+                'original_name' => $originalName,
+                'subject'       => $effectiveSubject,
+            ];
+        }
+
+        throw new Exception('Please upload a lesson file, select a published class file, or paste at least 15 characters of lesson notes.');
+    }
+
     public function generate(Request $request)
     {
         $user = Auth::user();
@@ -636,52 +1006,54 @@ class QuizController extends Controller
         }
 
         $request->validate([
-            'class_id'       => 'required|exists:classes,id',
-            'topic_id'       => 'nullable|integer',
-            'quiz_title'     => 'nullable|string|max:255',
-            'subject'        => 'required|string|max:255',
-            'difficulty'     => 'nullable|string|in:mixed,easy,medium,hard',
-            'question_type'  => 'nullable|string|in:multiple_choice,identification,short_answer,true_false',
-            'question_count' => 'required|integer|min:1|max:60',
-            'type_counts'    => 'nullable|array',
-            'max_attempts'   => 'nullable|integer|min:1',
-            'module_id'      => 'nullable|exists:modules,id',
-            'module_pdf'     => 'required_without:module_id|nullable|file|max:102400',
-            'published_at'   => 'nullable|date',
-            'deadline_at'    => 'nullable|date',
+            'class_id'        => 'required|exists:classes,id',
+            'topic_id'        => 'nullable|integer',
+            'quiz_title'      => 'nullable|string|max:255',
+            'subject'         => 'required|string|max:255',
+            'source_mode'     => 'nullable|string|in:computer,class,notes',
+            'focus_subject'   => 'nullable|string|in:auto,math,english',
+            'ai_instructions' => 'nullable|string|max:2000',
+            'pasted_notes'    => 'nullable|string|max:60000',
+            'difficulty'      => 'nullable|string|in:mixed,easy,medium,hard',
+            'question_type'   => 'nullable|string|in:multiple_choice,identification,short_answer,true_false',
+            'question_count'  => 'required|integer|min:1|max:60',
+            'type_counts'     => 'nullable|array',
+            'max_attempts'    => 'nullable|integer|min:1',
+            'module_id'       => 'nullable|exists:modules,id',
+            'module_pdf'      => 'nullable|file|max:102400',
+            'scanned_pages'   => 'nullable|array|max:5',
+            'scanned_pages.*' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:15360',
+            'published_at'    => 'nullable|date',
+            'deadline_at'     => 'nullable|date',
         ]);
+
+        $hasFile = $request->hasFile('module_pdf');
+        $hasModule = $request->filled('module_id');
+        $hasNotes = mb_strlen(trim((string) $request->input('pasted_notes', ''))) >= 15;
+
+        if (!$hasFile && !$hasModule && !$hasNotes) {
+            $msg = 'Please upload a lesson file, choose a published class file, or paste at least 15 characters of Math or English notes.';
+            if ($request->expectsJson() || $request->ajax()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $msg,
+                ], 422);
+            }
+
+            return back()->withInput()->withErrors(['module_pdf' => $msg]);
+        }
 
         $selectedClass = $classes->firstWhere('id', $request->class_id) ?? $classes->first();
         $preselectedModule = null;
-        $tempModuleFile = null;
+        $cleanupPaths = [];
 
         try {
-            if ($request->hasFile('module_pdf')) {
-                $file = $request->file('module_pdf');
-                $filePath = $file->getRealPath();
-                $originalName = $file->getClientOriginalName();
-            } else {
-                $preselectedModule = Module::findOrFail($request->module_id);
-                abort_unless($classes->contains('id', $preselectedModule->class_id), 403);
-
-                $disk = $this->resolveModuleDisk($preselectedModule->file_path);
-                if (!$disk) {
-                    throw new Exception('The selected class file could not be found on the server.');
-                }
-
-                $originalName = $preselectedModule->file_name;
-
-                if ($disk === 'public') {
-                    $filePath = Storage::disk('public')->path($preselectedModule->file_path);
-                } else {
-                    $ext = strtolower($preselectedModule->file_type ?: pathinfo((string) $originalName, PATHINFO_EXTENSION) ?: 'pdf');
-                    $tempBase = tempnam(sys_get_temp_dir(), 'bb_quiz_');
-                    $tempModuleFile = $tempBase . '.' . $ext;
-                    @unlink($tempBase);
-                    file_put_contents($tempModuleFile, Storage::disk($disk)->get($preselectedModule->file_path));
-                    $filePath = $tempModuleFile;
-                }
-            }
+            $prepared = $this->prepareMultiFormatSourceForGroq(
+                $request,
+                $classes,
+                $preselectedModule,
+                $cleanupPaths
+            );
 
             $typeCounts = (array) $request->input('type_counts', []);
             $legacyType = $request->input('question_type', 'multiple_choice');
@@ -689,11 +1061,13 @@ class QuizController extends Controller
                 ? 'identification'
                 : 'multiple_choice';
 
+            $gradeLevel = !empty($selectedClass->grade_level) ? (string) $selectedClass->grade_level : 'Grade 3';
+
             $aiQuestions = $this->groqService->generateQuizFromFile(
-                $filePath,
-                $originalName,
-                $request->subject,
-                'Grade 3',
+                $prepared['file_path'],
+                $prepared['original_name'],
+                $prepared['subject'],
+                $gradeLevel,
                 (int) $request->question_count,
                 $groqType,
                 $typeCounts,
@@ -768,8 +1142,10 @@ class QuizController extends Controller
 
             return back()->withInput()->withErrors(['module_pdf' => 'Failed to generate quiz: ' . $e->getMessage()]);
         } finally {
-            if ($tempModuleFile && file_exists($tempModuleFile)) {
-                @unlink($tempModuleFile);
+            foreach ($cleanupPaths as $tmpPath) {
+                if (is_string($tmpPath) && $tmpPath !== '' && file_exists($tmpPath)) {
+                    @unlink($tmpPath);
+                }
             }
         }
     }
@@ -779,21 +1155,37 @@ class QuizController extends Controller
         abort_unless($this->canManageQuizzes(Auth::user()), 403);
 
         $request->validate([
-            'pdf_file'      => 'required|file|max:102400',
-            'subject'       => 'required|string',
-            'grade_level'   => 'required|string',
-            'item_count'    => 'required|integer|min:1|max:50',
-            'question_type' => 'nullable|string|in:multiple_choice,identification,short_answer',
+            'pdf_file'        => 'required_without:pasted_notes|nullable|file|max:102400',
+            'pasted_notes'    => 'nullable|string|max:60000',
+            'focus_subject'   => 'nullable|string|in:auto,math,english',
+            'ai_instructions' => 'nullable|string|max:2000',
+            'scanned_pages'   => 'nullable|array|max:5',
+            'scanned_pages.*' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:15360',
+            'subject'         => 'required|string',
+            'grade_level'     => 'required|string',
+            'item_count'      => 'required|integer|min:1|max:50',
+            'question_type'   => 'nullable|string|in:multiple_choice,identification,short_answer',
         ]);
 
+        $cleanupPaths = [];
+
         try {
-            $file = $request->file('pdf_file');
-            $tempPath = $file->getRealPath();
+            if ($request->hasFile('pdf_file')) {
+                $request->files->set('module_pdf', $request->file('pdf_file'));
+            }
+
+            $dummyModule = null;
+            $prepared = $this->prepareMultiFormatSourceForGroq(
+                $request,
+                collect(),
+                $dummyModule,
+                $cleanupPaths
+            );
 
             $questions = $this->groqService->generateQuizFromFile(
-                $tempPath,
-                $file->getClientOriginalName(),
-                $request->subject,
+                $prepared['file_path'],
+                $prepared['original_name'],
+                $prepared['subject'],
                 $request->grade_level,
                 (int) $request->item_count,
                 $request->input('question_type', 'multiple_choice')
@@ -809,6 +1201,12 @@ class QuizController extends Controller
                 'success' => false,
                 'error'   => $e->getMessage()
             ], 422);
+        } finally {
+            foreach ($cleanupPaths as $tmpPath) {
+                if (is_string($tmpPath) && $tmpPath !== '' && file_exists($tmpPath)) {
+                    @unlink($tmpPath);
+                }
+            }
         }
     }
 

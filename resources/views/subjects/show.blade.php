@@ -764,6 +764,12 @@
                                     <span class="text-xs font-black text-brand-text">
                                         📥 Student Submissions ({{ $submissions->count() }})
                                     </span>
+                                    @if(\Illuminate\Support\Facades\Route::has('assignments.show'))
+                                        <a href="{{ route('assignments.show', $announcement->id) }}"
+                                           class="text-[11px] font-black text-[#0066D6] hover:underline">
+                                            Full Grading Page &rarr;
+                                        </a>
+                                    @endif
                                 </div>
 
                                 @if($submissions->count() > 0)
@@ -774,22 +780,61 @@
                                                     ? route('assignments.grade', $sub->id)
                                                     : url("/assignments/submissions/{$sub->id}/grade");
                                                 $subFiles = $sub->all_files;
+                                                $subStudentName = trim(($sub->student->first_name ?? 'Student') . ' ' . ($sub->student->last_name ?? ''));
+                                                $subMaxXp = (int) ($announcement->points ?? 100);
+                                                $subIsLate = $dueCarbon && $sub->submitted_at && $sub->submitted_at->gt($dueCarbon);
+
+                                                $subViewerFiles = collect($subFiles)->values()->map(function ($sFile, $sIdx) use ($sub) {
+                                                    return [
+                                                        'name'         => $sFile['name'],
+                                                        'view_url'     => \Illuminate\Support\Facades\Route::has('assignments.submission.view')
+                                                            ? route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx])
+                                                            : url("/assignments/submissions/{$sub->id}/view?file={$sIdx}"),
+                                                        'download_url' => \Illuminate\Support\Facades\Route::has('assignments.submission.download')
+                                                            ? route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx])
+                                                            : asset('storage/' . ltrim($sFile['path'], '/')),
+                                                    ];
+                                                })->all();
+
+                                                $subViewerPayload = [
+                                                    'submission_id'    => $sub->id,
+                                                    'student_name'     => $subStudentName,
+                                                    'attempt_number'   => $sub->attempt_number ?? 1,
+                                                    'assignment_title' => $announcement->title ?? 'Assignment',
+                                                    'submitted_at'     => $sub->submitted_at?->format('M d, Y • h:i A'),
+                                                    'is_late'          => $subIsLate,
+                                                    'answer_text'      => (string) ($sub->answer_text ?? ''),
+                                                    'score'            => $sub->score,
+                                                    'max_xp'           => $subMaxXp,
+                                                    'teacher_feedback' => (string) ($sub->teacher_feedback ?? ''),
+                                                    'grade_url'        => $gradeUrl,
+                                                    'files'            => $subViewerFiles,
+                                                ];
                                             @endphp
                                             <div class="p-3 rounded-2xl bg-[#F8FCFF] border border-[#D4F1FC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                                 <div class="space-y-1.5 min-w-0 flex-1">
                                                     <div class="flex flex-wrap items-center gap-1.5">
                                                         <span class="font-black text-xs text-brand-text">
-                                                            {{ $sub->student->first_name ?? 'Student' }} {{ $sub->student->last_name ?? '' }}
+                                                            {{ $subStudentName }}
                                                         </span>
                                                         <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-black text-[10px]">
                                                             Attempt #{{ $sub->attempt_number ?? 1 }}
                                                         </span>
+                                                        <button type="button"
+                                                                onclick='openSubmissionViewer(@json($subViewerPayload), 0)'
+                                                                class="px-2.5 py-0.5 rounded-full bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[10px] cursor-pointer">
+                                                            👁️ Read &amp; Grade
+                                                        </button>
                                                     </div>
+
+                                                    @if(!empty($sub->answer_text))
+                                                        <p class="text-[11px] font-bold text-slate-600 line-clamp-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                                                            {{ $sub->answer_text }}
+                                                        </p>
+                                                    @endif
+
                                                     @foreach($subFiles as $sIdx => $sFile)
                                                         @php
-                                                            $subViewUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.view')
-                                                                ? route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx])
-                                                                : url("/assignments/submissions/{$sub->id}/view?file={$sIdx}");
                                                             $subDownloadUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
                                                                 ? route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx])
                                                                 : asset('storage/' . ltrim($sFile['path'], '/'));
@@ -797,16 +842,18 @@
                                                         <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-white border border-[#B8E2F8]">
                                                             <div class="flex items-center gap-1.5 min-w-0">
                                                                 <x-file-ext-badge :file="$sFile['path']" :name="$sFile['name']" />
-                                                                <a href="{{ $subViewUrl }}" target="_blank" rel="noopener"
-                                                                   class="text-xs font-extrabold text-[#0066D6] hover:underline truncate">
+                                                                <button type="button"
+                                                                        onclick='openSubmissionViewer(@json($subViewerPayload), {{ $sIdx }})'
+                                                                        class="text-xs font-extrabold text-[#0066D6] hover:underline truncate text-left cursor-pointer">
                                                                     {{ $sFile['name'] }}
-                                                                </a>
+                                                                </button>
                                                             </div>
                                                             <div class="flex items-center gap-1.5 shrink-0">
-                                                                <a href="{{ $subViewUrl }}" target="_blank" rel="noopener"
-                                                                   class="px-2.5 py-1 rounded-lg bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px]">
+                                                                <button type="button"
+                                                                        onclick='openSubmissionViewer(@json($subViewerPayload), {{ $sIdx }})'
+                                                                        class="px-2.5 py-1 rounded-lg bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px] cursor-pointer">
                                                                     👁️ View
-                                                                </a>
+                                                                </button>
                                                                 <a href="{{ $subDownloadUrl }}" title="Download {{ $sFile['name'] }}"
                                                                    class="px-2.5 py-1 rounded-lg bg-[#F2FAFF] hover:bg-[#E0F2FE] border border-[#B8E2F8] text-[#0066D6] font-black text-[11px]">
                                                                     ⬇️ Download
@@ -1710,6 +1757,10 @@
             </form>
         </div>
     </div>
+@endif
+
+@if($isTeacherOrAdmin)
+    @include('partials.submission-viewer-modal')
 @endif
 
 <script>

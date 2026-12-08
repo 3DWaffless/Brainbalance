@@ -75,28 +75,53 @@ class SubjectController extends Controller
     protected function detectMimeType(string $ext): string
     {
         return match (strtolower($ext)) {
-            'pdf'         => 'application/pdf',
-            'doc'         => 'application/msword',
-            'docx'        => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'ppt'         => 'application/vnd.ms-powerpoint',
-            'pptx'        => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            'xls'         => 'application/vnd.ms-excel',
-            'xlsx'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'txt', 'md'   => 'text/plain; charset=UTF-8',
-            'csv'         => 'text/csv; charset=UTF-8',
-            'png'         => 'image/png',
-            'jpg', 'jpeg' => 'image/jpeg',
-            'gif'         => 'image/gif',
-            'webp'        => 'image/webp',
-            'svg'         => 'image/svg+xml',
-            'mp3'         => 'audio/mpeg',
-            'wav'         => 'audio/wav',
-            'm4a'         => 'audio/mp4',
-            'ogg'         => 'audio/ogg',
-            'mp4'         => 'video/mp4',
-            'webm'        => 'video/webm',
-            'mov'         => 'video/quicktime',
-            default       => 'application/octet-stream',
+            'pdf'                  => 'application/pdf',
+            'doc'                  => 'application/msword',
+            'docx'                 => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'ppt'                  => 'application/vnd.ms-powerpoint',
+            'pptx'                 => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'xls'                  => 'application/vnd.ms-excel',
+            'xlsx'                 => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'rtf'                  => 'application/rtf',
+            'odt'                  => 'application/vnd.oasis.opendocument.text',
+            'ods'                  => 'application/vnd.oasis.opendocument.spreadsheet',
+            'odp'                  => 'application/vnd.oasis.opendocument.presentation',
+            'txt', 'md', 'log'     => 'text/plain; charset=UTF-8',
+            'html', 'htm'          => 'text/plain; charset=UTF-8',
+            'csv'                  => 'text/csv; charset=UTF-8',
+            'json'                 => 'application/json; charset=UTF-8',
+            'xml'                  => 'application/xml; charset=UTF-8',
+            'png'                  => 'image/png',
+            'jpg', 'jpeg'          => 'image/jpeg',
+            'gif'                  => 'image/gif',
+            'webp'                 => 'image/webp',
+            'svg'                  => 'image/svg+xml',
+            'bmp'                  => 'image/bmp',
+            'avif'                 => 'image/avif',
+            'heic', 'heif'         => 'image/heic',
+            'ico'                  => 'image/x-icon',
+            'tif', 'tiff'          => 'image/tiff',
+            'mp3'                  => 'audio/mpeg',
+            'wav'                  => 'audio/wav',
+            'm4a'                  => 'audio/mp4',
+            'ogg', 'oga'           => 'audio/ogg',
+            'aac'                  => 'audio/aac',
+            'flac'                 => 'audio/flac',
+            'opus'                 => 'audio/opus',
+            'wma'                  => 'audio/x-ms-wma',
+            '3gp'                  => 'audio/3gpp',
+            'mp4'                  => 'video/mp4',
+            'webm'                 => 'video/webm',
+            'mov'                  => 'video/quicktime',
+            'avi'                  => 'video/x-msvideo',
+            'mkv'                  => 'video/x-matroska',
+            'm4v'                  => 'video/x-m4v',
+            'wmv'                  => 'video/x-ms-wmv',
+            'mpeg', 'mpg'          => 'video/mpeg',
+            'zip'                  => 'application/zip',
+            'rar'                  => 'application/vnd.rar',
+            '7z'                   => 'application/x-7z-compressed',
+            default                => 'application/octet-stream',
         };
     }
 
@@ -276,11 +301,11 @@ class SubjectController extends Controller
             $rules['content'] = 'required|string|max:5000';
         } elseif ($type === 'file') {
             $rules['title']   = 'required|string|max:255';
-            $rules['files.*'] = 'file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
-            $rules['file']    = 'nullable|file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
+            $rules['files.*'] = 'file|mimes:pdf,doc,docx,txt,md,rtf,odt,ods,odp,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif,bmp,svg,avif,mp3,wav,m4a,ogg|max:51200';
+            $rules['file']    = 'nullable|file|mimes:pdf,doc,docx,txt,md,rtf,odt,ods,odp,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif,bmp,svg,avif,mp3,wav,m4a,ogg|max:51200';
         } elseif ($type === 'video') {
             $rules['title']      = 'required|string|max:255';
-            $rules['video_file'] = 'nullable|file|mimes:mp4,webm,ogg,mov,avi,mkv|max:51200';
+            $rules['video_file'] = 'nullable|file|mimes:mp4,webm,ogg,mov,avi,mkv,m4v|max:51200';
             $rules['video_url']  = 'nullable|url|max:1000';
         } elseif ($type === 'quiz') {
             $rules['quiz_id'] = 'required|exists:quizzes,id';
@@ -476,11 +501,11 @@ class SubjectController extends Controller
         ];
 
         if ($type === 'file') {
-            $rules['files.*'] = 'file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
-            $rules['file']    = 'nullable|file|mimes:pdf,doc,docx,txt,rtf,odt,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif|max:51200';
+            $rules['files.*'] = 'file|mimes:pdf,doc,docx,txt,md,rtf,odt,ods,odp,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif,bmp,svg,avif,mp3,wav,m4a,ogg|max:51200';
+            $rules['file']    = 'nullable|file|mimes:pdf,doc,docx,txt,md,rtf,odt,ods,odp,ppt,pptx,xls,xlsx,csv,jpg,jpeg,png,webp,gif,bmp,svg,avif,mp3,wav,m4a,ogg|max:51200';
         } elseif ($type === 'video') {
             $rules['video_url']  = 'nullable|url|max:1000';
-            $rules['video_file'] = 'nullable|file|mimes:mp4,webm,ogg,mov,avi,mkv|max:51200';
+            $rules['video_file'] = 'nullable|file|mimes:mp4,webm,ogg,mov,avi,mkv,m4v|max:51200';
         } elseif ($type === 'assignment') {
             $rules['due_at']       = 'required|date';
             $rules['points']       = 'nullable|integer|min:1|max:5000';
@@ -742,15 +767,29 @@ class SubjectController extends Controller
         abort_unless($disk, 404);
 
         $ext = strtolower($rawType ?: pathinfo($fileName, PATHINFO_EXTENSION));
-        $isVideo = in_array($ext, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'], true);
-        $isOffice = in_array($ext, ['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'], true);
+        $isVideo = in_array($ext, ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv', 'm4v', 'wmv', 'mpeg', 'mpg'], true);
+        $isAudio = in_array($ext, ['mp3', 'wav', 'm4a', 'oga', 'aac', 'flac', 'opus', 'wma', '3gp'], true);
+        $isOffice = in_array($ext, ['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'rtf', 'odt', 'ods', 'odp'], true);
 
         if ($disk === 'supabase' && ($publicUrl = $this->supabasePublicUrl($path))) {
-            if ($isVideo) {
+            // Redirect audio & video to direct public storage URL so browsers can stream via HTTP Range requests
+            if ($isVideo || $isAudio) {
                 return redirect()->away($publicUrl);
             }
             if ($isOffice) {
                 return redirect()->away('https://docs.google.com/gview?url=' . urlencode($publicUrl) . '&embedded=true');
+            }
+        }
+
+        // On local public disk, use BinaryFileResponse for audio/video to support HTTP Range scrubbing without high RAM usage
+        if ($disk === 'public' && ($isVideo || $isAudio)) {
+            $localFullPath = Storage::disk('public')->path($path);
+            if (is_file($localFullPath)) {
+                return response()->file($localFullPath, [
+                    'Content-Type'           => $this->detectMimeType($ext),
+                    'Content-Disposition'    => 'inline; filename="' . addslashes($fileName) . '"',
+                    'X-Content-Type-Options' => 'nosniff',
+                ]);
             }
         }
 
@@ -771,6 +810,16 @@ class SubjectController extends Controller
             if (!empty($files)) {
                 return array_values($files);
             }
+        }
+
+        $rawAttachments = $submission->attachments ?? null;
+        if (is_string($rawAttachments) && $rawAttachments !== '') {
+            $decoded = json_decode($rawAttachments, true);
+            if (is_array($decoded) && !empty($decoded)) {
+                return array_values(array_filter($decoded, fn ($item) => is_array($item) && !empty($item['path'])));
+            }
+        } elseif (is_array($rawAttachments) && !empty($rawAttachments)) {
+            return array_values(array_filter($rawAttachments, fn ($item) => is_array($item) && !empty($item['path'])));
         }
 
         if (!empty($submission->file_path)) {

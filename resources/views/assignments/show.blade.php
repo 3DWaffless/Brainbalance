@@ -82,7 +82,7 @@
                                             : (is_object($file) ? ($file->name ?? basename((string) ($file->path ?? 'Reference File'))) : basename((string) $file));
                                         $fSize = $formatBytes(is_array($file) ? ($file['size'] ?? null) : (is_object($file) ? ($file->size ?? null) : null));
                                     @endphp
-                                    <a href="{{ route('announcements.download', ['announcement' => $announcement->id, 'index' => $fIdx]) }}"
+                                    <a href="{{ route('announcements.download', ['announcement' => $announcement->id, 'file' => $fIdx]) }}"
                                        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#F2FAFF] border-2 border-[#B8E2F8] text-[#0066D6] font-black text-xs hover:bg-sky-100 hover:border-[#0066D6] transition">
                                         <span>{{ $getFileIcon($fName) }}</span>
                                         <span class="truncate max-w-[240px]">{{ $fName }}</span>
@@ -181,6 +181,32 @@
                                     'path' => $submission->file_path,
                                 ]]);
                             }
+
+                            $viewerFiles = $submissionFiles->map(function ($file, $idx) use ($submission) {
+                                $name = is_array($file)
+                                    ? ($file['name'] ?? $file['original_name'] ?? basename((string) ($file['path'] ?? 'Submitted File')))
+                                    : (is_object($file) ? ($file->name ?? basename((string) ($file->path ?? 'Submitted File'))) : basename((string) $file));
+                                return [
+                                    'name'         => $name,
+                                    'view_url'     => route('assignments.submission.view', ['submission' => $submission->id, 'file' => $idx]),
+                                    'download_url' => route('assignments.submission.download', ['submission' => $submission->id, 'file' => $idx]),
+                                ];
+                            })->values()->all();
+
+                            $viewerPayload = [
+                                'submission_id'    => $submission->id,
+                                'student_name'     => $studentName,
+                                'attempt_number'   => $submission->attempt_number ?? 1,
+                                'assignment_title' => $announcement->title,
+                                'submitted_at'     => $submission->submitted_at?->format('M d, Y • h:i A'),
+                                'is_late'          => $isLate,
+                                'answer_text'      => (string) ($submission->answer_text ?? ''),
+                                'score'            => $submission->score,
+                                'max_xp'           => $maxXp,
+                                'teacher_feedback' => (string) ($submission->teacher_feedback ?? ''),
+                                'grade_url'        => route('assignments.grade', $submission->id),
+                                'files'            => $viewerFiles,
+                            ];
                         @endphp
 
                         <div data-status="{{ $isGraded ? 'graded' : 'ungraded' }}"
@@ -192,7 +218,12 @@
                                         {{ strtoupper(substr($studentName, 0, 1)) }}
                                     </div>
                                     <div class="min-w-0">
-                                        <div class="font-display text-base font-bold text-[#0D2B4E] truncate">{{ $studentName }}</div>
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            <span class="font-display text-base font-bold text-[#0D2B4E] truncate">{{ $studentName }}</span>
+                                            <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-black text-[10px]">
+                                                Attempt #{{ $submission->attempt_number ?? 1 }}
+                                            </span>
+                                        </div>
                                         <div class="text-[11px] font-bold text-slate-500">
                                             Submitted {{ $submission->submitted_at?->format('M d, Y • h:i A') }}
                                             @if($isLate)
@@ -204,15 +235,23 @@
                                     </div>
                                 </div>
 
-                                @if($isGraded)
-                                    <span class="px-3.5 py-1.5 rounded-full bg-[#ECFCCB] border-2 border-[#84CC16] text-[#365314] text-xs font-black">
-                                        🏆 Graded: {{ $submission->score }} / {{ $maxXp }} XP ({{ $pct }}%)
-                                    </span>
-                                @else
-                                    <span class="px-3.5 py-1.5 rounded-full bg-[#FFF7ED] border-2 border-[#FB923C] text-[#C2410C] text-xs font-black">
-                                        ⏳ Needs Grading
-                                    </span>
-                                @endif
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button"
+                                            onclick='openSubmissionViewer(@json($viewerPayload), 0)'
+                                            class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#0066D6] to-[#1DC4DF] text-white font-black text-xs border-2 border-[#004FA8] shadow-[0_3px_0_#004FA8] hover:-translate-y-0.5 transition cursor-pointer">
+                                        👁️ Open Mini-Viewer &amp; Grade
+                                    </button>
+
+                                    @if($isGraded)
+                                        <span class="px-3.5 py-1.5 rounded-full bg-[#ECFCCB] border-2 border-[#84CC16] text-[#365314] text-xs font-black">
+                                            🏆 Graded: {{ $submission->score }} / {{ $maxXp }} XP ({{ $pct }}%)
+                                        </span>
+                                    @else
+                                        <span class="px-3.5 py-1.5 rounded-full bg-[#FFF7ED] border-2 border-[#FB923C] text-[#C2410C] text-xs font-black">
+                                            ⏳ Needs Grading
+                                        </span>
+                                    @endif
+                                </div>
                             </div>
 
                             <!-- What They Submitted -->
@@ -245,7 +284,11 @@
                                                 <div class="flex items-center gap-2.5 min-w-0">
                                                     <span class="text-xl">{{ $getFileIcon($fName) }}</span>
                                                     <div class="min-w-0">
-                                                        <div class="text-xs font-black text-[#0D2B4E] truncate">{{ $fName }}</div>
+                                                        <button type="button"
+                                                                onclick='openSubmissionViewer(@json($viewerPayload), {{ $fIdx }})'
+                                                                class="text-xs font-black text-[#0066D6] hover:underline truncate text-left cursor-pointer">
+                                                            {{ $fName }}
+                                                        </button>
                                                         <div class="text-[11px] font-bold text-slate-500">
                                                             Attachment {{ $fIdx + 1 }} of {{ $submissionFiles->count() }}
                                                             @if($fSize)
@@ -254,10 +297,17 @@
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <a href="{{ route('assignments.submission.download', ['submission' => $submission->id, 'index' => $fIdx]) }}"
-                                                   class="px-3.5 py-2 rounded-xl bg-white border-2 border-[#0066D6] text-[#0066D6] font-black text-xs hover:bg-[#0066D6] hover:text-white transition shrink-0">
-                                                    ⬇️ Download File
-                                                </a>
+                                                <div class="flex items-center gap-2 shrink-0">
+                                                    <button type="button"
+                                                            onclick='openSubmissionViewer(@json($viewerPayload), {{ $fIdx }})'
+                                                            class="px-3.5 py-2 rounded-xl bg-[#0066D6] hover:bg-[#004FA8] text-white font-black text-xs transition cursor-pointer">
+                                                        👁️ View
+                                                    </button>
+                                                    <a href="{{ route('assignments.submission.download', ['submission' => $submission->id, 'file' => $fIdx]) }}"
+                                                       class="px-3.5 py-2 rounded-xl bg-white border-2 border-[#0066D6] text-[#0066D6] font-black text-xs hover:bg-[#0066D6] hover:text-white transition">
+                                                        ⬇️ Download
+                                                    </a>
+                                                </div>
                                             </div>
                                         @endforeach
                                     </div>
@@ -374,6 +424,8 @@
         </div>
     </div>
 </div>
+
+@include('partials.submission-viewer-modal')
 
 <script>
 function filterSubmissions(status, activeBtn) {

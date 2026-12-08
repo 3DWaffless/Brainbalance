@@ -388,9 +388,15 @@ class AssignmentController extends Controller
         ]);
 
         DB::transaction(function () use ($submission, $validated) {
-            $previousXp = (int) ($submission->score ?? 0);
+            $studentSubmissions = AssignmentSubmission::where('announcement_id', $submission->announcement_id)
+                ->where('student_id', $submission->student_id)
+                ->lockForUpdate()
+                ->get();
+
+            // Award XP per student per assignment (prevents duplicate XP across multiple attempt rows)
+            $previousAwardedXp = (int) ($studentSubmissions->whereNotNull('score')->max('score') ?? 0);
             $newXp = (int) $validated['score'];
-            $xpDelta = $newXp - $previousXp;
+            $xpDelta = $newXp - $previousAwardedXp;
 
             $submission->update([
                 'score'            => $newXp,
@@ -398,6 +404,13 @@ class AssignmentController extends Controller
                     ? trim((string) $validated['teacher_feedback'])
                     : null,
             ]);
+
+            // Keep any previously graded attempt row for this student aligned with the latest official grade
+            foreach ($studentSubmissions as $otherSub) {
+                if ((int) $otherSub->id !== (int) $submission->id && $otherSub->score !== null) {
+                    $otherSub->update(['score' => $newXp]);
+                }
+            }
 
             $student = $submission->student;
             if ($student && $xpDelta !== 0) {
@@ -431,7 +444,7 @@ class AssignmentController extends Controller
         abort_unless($canAccess, 403);
 
         $files = $submission->all_files;
-        $index = max(0, (int) $request->query('file', 0));
+        $index = max(0, (int) $request->query('file', $request->query('index', 0)));
         $target = $files[$index] ?? $files[0] ?? null;
 
         abort_unless($target && !empty($target['path']), 404);
@@ -480,7 +493,7 @@ class AssignmentController extends Controller
 
             foreach ($assignments as $assignment) {
                 $students = $assignment->classroom?->students ?? collect();
-                $subsByStudent = $assignment->submissions->keyBy('student_id');
+                $subsByStudent = $assignment->submissions->groupBy('student_id');
                 $maxXp = (int) ($assignment->points ?? 100);
 
                 foreach ($students as $student) {
@@ -498,14 +511,15 @@ class AssignmentController extends Controller
                     }
 
                     $studentStats[$sid]['assigned']++;
-                    $sub = $subsByStudent->get($sid);
+                    $studentSubs = $subsByStudent->get($sid, collect());
 
-                    if ($sub) {
+                    if ($studentSubs->isNotEmpty()) {
                         $submittedCount++;
                         $studentStats[$sid]['submitted']++;
 
-                        if ($sub->score !== null) {
-                            $xp = (int) $sub->score;
+                        $gradedSub = $studentSubs->first(fn ($s) => $s->score !== null);
+                        if ($gradedSub) {
+                            $xp = (int) $gradedSub->score;
                             $earnedXpTotal += $xp;
                             $possibleXpTotal += $maxXp;
 
@@ -559,15 +573,16 @@ class AssignmentController extends Controller
             $sub = $assignment->submissions->first();
             if ($sub) {
                 $submittedCount++;
-                if ($sub->score !== null) {
+                $gradedSub = $assignment->submissions->first(fn ($s) => $s->score !== null);
+                if ($gradedSub) {
                     $maxXp = max(1, (int) ($assignment->points ?? 100));
-                    $xp = (int) $sub->score;
+                    $xp = (int) $gradedSub->score;
                     $earnedXp += $xp;
                     $possibleXp += $maxXp;
 
                     $gradedItems->push([
                         'assignment' => $assignment,
-                        'submission' => $sub,
+                        'submission' => $gradedSub,
                         'earned_xp'  => $xp,
                         'max_xp'     => $maxXp,
                         'percentage' => round(($xp / $maxXp) * 100, 1),
