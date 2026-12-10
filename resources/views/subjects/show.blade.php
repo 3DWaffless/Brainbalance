@@ -630,31 +630,47 @@
                         <div class="space-y-2">
                             @foreach($postFiles as $fileIdx => $fItem)
                                 @php
-                                    $fileViewUrl = \Illuminate\Support\Facades\Route::has('announcements.view')
-                                        ? route('announcements.view', ['announcement' => $announcement->id, 'file' => $fileIdx])
-                                        : asset('storage/' . ltrim($fItem['path'], '/'));
-                                    $fileDownloadUrl = \Illuminate\Support\Facades\Route::has('announcements.download')
-                                        ? route('announcements.download', ['announcement' => $announcement->id, 'file' => $fileIdx])
-                                        : asset('storage/' . ltrim($fItem['path'], '/'));
+                                    $fileViewUrl = route('announcements.view', ['announcement' => $announcement->id, 'file' => $fileIdx]);
+                                    $fileDownloadUrl = route('announcements.download', ['announcement' => $announcement->id, 'file' => $fileIdx]);
+                                    $fExt = strtolower((string) pathinfo((string) ($fItem['name'] ?: $fItem['path']), PATHINFO_EXTENSION));
+                                    $fModuleId = !empty($fItem['module_id']) ? (int) $fItem['module_id'] : null;
+                                    $fReadUrl = ($fModuleId && \Illuminate\Support\Facades\Route::has('modules.read'))
+                                        ? route('modules.read', $fModuleId)
+                                        : '';
                                 @endphp
                                 <div class="p-3 rounded-2xl bg-[#F2FAFF] border-2 border-[#B8E2F8] flex items-center justify-between gap-2">
                                     <div class="flex items-center min-w-0">
                                         <x-file-ext-badge :file="$fItem['path']" :name="$fItem['name']" class="mr-2" />
-                                        <span class="text-xs font-extrabold text-brand-text truncate">
+                                        <button type="button"
+                                                data-view-url="{{ $fileViewUrl }}"
+                                                data-download-url="{{ $fileDownloadUrl }}"
+                                                data-read-url="{{ $fReadUrl }}"
+                                                data-title="{{ $fItem['name'] }}"
+                                                data-ext="{{ $fExt }}"
+                                                data-module-id="{{ $fModuleId ?? '' }}"
+                                                onclick="openClassroomViewer(this)"
+                                                class="text-xs font-extrabold text-[#0066D6] hover:underline truncate text-left cursor-pointer">
                                             {{ $fItem['name'] }}
-                                        </span>
+                                        </button>
                                     </div>
                                     <div class="flex items-center gap-1.5 shrink-0">
-                                        @if(!empty($fItem['module_id']) && \Illuminate\Support\Facades\Route::has('modules.read'))
-                                            <a href="{{ route('modules.read', $fItem['module_id']) }}"
-                                               class="px-3 py-1.5 rounded-xl bg-lime-500 text-white font-black text-[11px]">
-                                                🤖 Ask AI
+                                        @if($fReadUrl)
+                                            <a href="{{ $fReadUrl }}"
+                                               class="px-3 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-600 text-white font-black text-[11px]">
+                                                🤖 Full Reader
                                             </a>
                                         @endif
-                                        <a href="{{ $fileViewUrl }}" target="_blank" rel="noopener"
-                                           class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px]">
+                                        <button type="button"
+                                                data-view-url="{{ $fileViewUrl }}"
+                                                data-download-url="{{ $fileDownloadUrl }}"
+                                                data-read-url="{{ $fReadUrl }}"
+                                                data-title="{{ $fItem['name'] }}"
+                                                data-ext="{{ $fExt }}"
+                                                data-module-id="{{ $fModuleId ?? '' }}"
+                                                onclick="openClassroomViewer(this)"
+                                                class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px] cursor-pointer">
                                             👁️ View
-                                        </a>
+                                        </button>
                                         <a href="{{ $fileDownloadUrl }}" title="Download {{ $fItem['name'] }}"
                                            class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#E0F2FE] border border-[#B8E2F8] text-[#0066D6] font-black text-[11px]">
                                             ⬇️
@@ -694,25 +710,37 @@
 
                                                 @foreach($subFiles as $sIdx => $sFile)
                                                     @php
-                                                        $subViewUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.view')
-                                                            ? route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx])
-                                                            : url("/assignments/submissions/{$sub->id}/view?file={$sIdx}");
-                                                        $subDownloadUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
-                                                            ? route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx])
-                                                            : asset('storage/' . ltrim($sFile['path'], '/'));
+                                                        $subViewUrl = route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx]);
+                                                        $subDownloadUrl = route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx]);
+                                                        $sExt = strtolower((string) pathinfo((string) ($sFile['name'] ?: $sFile['path']), PATHINFO_EXTENSION));
                                                     @endphp
                                                     <div class="flex items-center justify-between gap-2 min-w-0">
                                                         <div class="flex items-center gap-1.5 min-w-0">
                                                             <x-file-ext-badge :file="$sFile['path']" :name="$sFile['name']" />
-                                                            <a href="{{ $subViewUrl }}" target="_blank" rel="noopener" class="font-extrabold text-[#0066D6] hover:underline truncate">
+                                                            <button type="button"
+                                                                    data-view-url="{{ $subViewUrl }}"
+                                                                    data-download-url="{{ $subDownloadUrl }}"
+                                                                    data-read-url=""
+                                                                    data-title="{{ $sFile['name'] }}"
+                                                                    data-ext="{{ $sExt }}"
+                                                                    data-module-id=""
+                                                                    onclick="openClassroomViewer(this)"
+                                                                    class="font-extrabold text-[#0066D6] hover:underline truncate text-left cursor-pointer">
                                                                 {{ $sFile['name'] }}
-                                                            </a>
+                                                            </button>
                                                         </div>
                                                         <div class="flex items-center gap-1 shrink-0">
-                                                            <a href="{{ $subViewUrl }}" target="_blank" rel="noopener"
-                                                               class="px-2 py-0.5 rounded-lg bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0066D6] font-black text-[10px]">
+                                                            <button type="button"
+                                                                    data-view-url="{{ $subViewUrl }}"
+                                                                    data-download-url="{{ $subDownloadUrl }}"
+                                                                    data-read-url=""
+                                                                    data-title="{{ $sFile['name'] }}"
+                                                                    data-ext="{{ $sExt }}"
+                                                                    data-module-id=""
+                                                                    onclick="openClassroomViewer(this)"
+                                                                    class="px-2 py-0.5 rounded-lg bg-[#E0F2FE] hover:bg-[#BAE6FD] text-[#0066D6] font-black text-[10px] cursor-pointer">
                                                                 👁️ View
-                                                            </a>
+                                                            </button>
                                                             <a href="{{ $subDownloadUrl }}" title="Download {{ $sFile['name'] }}"
                                                                class="px-2 py-0.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-black text-[10px]">
                                                                 ⬇️
@@ -787,12 +815,8 @@
                                                 $subViewerFiles = collect($subFiles)->values()->map(function ($sFile, $sIdx) use ($sub) {
                                                     return [
                                                         'name'         => $sFile['name'],
-                                                        'view_url'     => \Illuminate\Support\Facades\Route::has('assignments.submission.view')
-                                                            ? route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx])
-                                                            : url("/assignments/submissions/{$sub->id}/view?file={$sIdx}"),
-                                                        'download_url' => \Illuminate\Support\Facades\Route::has('assignments.submission.download')
-                                                            ? route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx])
-                                                            : asset('storage/' . ltrim($sFile['path'], '/')),
+                                                        'view_url'     => route('assignments.submission.view', ['submission' => $sub->id, 'file' => $sIdx]),
+                                                        'download_url' => route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx]),
                                                     ];
                                                 })->all();
 
@@ -835,9 +859,7 @@
 
                                                     @foreach($subFiles as $sIdx => $sFile)
                                                         @php
-                                                            $subDownloadUrl = \Illuminate\Support\Facades\Route::has('assignments.submission.download')
-                                                                ? route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx])
-                                                                : asset('storage/' . ltrim($sFile['path'], '/'));
+                                                            $subDownloadUrl = route('assignments.submission.download', ['submission' => $sub->id, 'file' => $sIdx]);
                                                         @endphp
                                                         <div class="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-white border border-[#B8E2F8]">
                                                             <div class="flex items-center gap-1.5 min-w-0">
@@ -921,11 +943,21 @@
                 @elseif($allModules->count() > 0)
                     <div class="space-y-2">
                         @foreach($allModules->take(4) as $mod)
-                            <a href="{{ route('modules.read', $mod->id) }}"
-                               class="block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF5FF] border border-[#D4F1FC] transition">
+                            @php
+                                $qExt = strtolower((string) ($mod->file_type ?: pathinfo((string) $mod->file_name, PATHINFO_EXTENSION)));
+                            @endphp
+                            <button type="button"
+                                    data-view-url="{{ route('modules.view', $mod->id) }}"
+                                    data-download-url="{{ route('modules.download', $mod->id) }}"
+                                    data-read-url="{{ route('modules.read', $mod->id) }}"
+                                    data-title="{{ $mod->title }}"
+                                    data-ext="{{ $qExt }}"
+                                    data-module-id="{{ $mod->id }}"
+                                    onclick="openClassroomViewer(this)"
+                                    class="w-full text-left block p-3 rounded-2xl bg-[#F8FCFF] hover:bg-[#EBF5FF] border border-[#D4F1FC] transition cursor-pointer">
                                 <div class="font-black text-xs text-brand-text truncate">{{ $mod->title }}</div>
-                                <div class="text-[10px] font-bold text-slate-400 mt-0.5">{{ strtoupper($mod->file_type ?? 'FILE') }} • Open &amp; Ask AI &rarr;</div>
-                            </a>
+                                <div class="text-[10px] font-bold text-slate-400 mt-0.5">{{ strtoupper($mod->file_type ?? 'FILE') }} • Open Mini Viewer &amp; AI &rarr;</div>
+                            </button>
                         @endforeach
                     </div>
                 @else
@@ -955,7 +987,7 @@
     </div>
 </div>
 
-<!-- TAB 2: MODULES WORKSPACE (TACTILE BRAINBALANCE REDESIGN + ITEM EDITING) -->
+<!-- TAB 2: MODULES WORKSPACE -->
 <div id="ws-panel-modules" class="{{ $activeTab === 'modules' ? '' : 'hidden' }} max-w-5xl mx-auto space-y-5 mb-8">
 
     <!-- Tactile Modules Hero Header -->
@@ -972,7 +1004,7 @@
                 <p class="text-xs font-extrabold text-slate-600 mt-0.5">
                     {{ $isTeacherOrAdmin
                         ? 'Organize lesson modules, upload handouts or videos, and edit existing items anytime.'
-                        : 'Open any lesson file to read and ask the AI Study Buddy questions!' }}
+                        : 'Open any lesson file in the Mini Viewer or Full Reader to ask the AI Study Buddy questions!' }}
                 </p>
             </div>
 
@@ -1110,7 +1142,9 @@
             @forelse($uncategorizedModules as $mod)
                 @php
                     $readUrl = route('modules.read', $mod->id);
+                    $viewUrl = route('modules.view', $mod->id);
                     $downloadUrl = route('modules.download', $mod->id);
+                    $modExt = strtolower((string) ($mod->file_type ?: pathinfo((string) $mod->file_name, PATHINFO_EXTENSION)));
                     $updateModUrl = \Illuminate\Support\Facades\Route::has('modules.update')
                         ? route('modules.update', $mod->id)
                         : url("/modules/{$mod->id}");
@@ -1121,9 +1155,17 @@
                         <div class="flex items-start gap-3 min-w-0">
                             <x-file-ext-badge :file="$mod->file_path" :name="$mod->file_name" class="mt-0.5 shrink-0" />
                             <div class="min-w-0">
-                                <a href="{{ $readUrl }}" class="font-display font-bold text-sm text-[#0066D6] hover:underline block truncate">
+                                <button type="button"
+                                        data-view-url="{{ $viewUrl }}"
+                                        data-download-url="{{ $downloadUrl }}"
+                                        data-read-url="{{ $readUrl }}"
+                                        data-title="{{ $mod->title }}"
+                                        data-ext="{{ $modExt }}"
+                                        data-module-id="{{ $mod->id }}"
+                                        onclick="openClassroomViewer(this)"
+                                        class="font-display font-bold text-sm text-[#0066D6] hover:underline block truncate text-left cursor-pointer">
                                     {{ $mod->title }}
-                                </a>
+                                </button>
                                 @if(!empty($mod->description))
                                     <p class="text-xs font-bold text-slate-500 mt-0.5">{{ $mod->description }}</p>
                                 @endif
@@ -1131,8 +1173,19 @@
                         </div>
 
                         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button type="button"
+                                    data-view-url="{{ $viewUrl }}"
+                                    data-download-url="{{ $downloadUrl }}"
+                                    data-read-url="{{ $readUrl }}"
+                                    data-title="{{ $mod->title }}"
+                                    data-ext="{{ $modExt }}"
+                                    data-module-id="{{ $mod->id }}"
+                                    onclick="openClassroomViewer(this)"
+                                    class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px] cursor-pointer">
+                                👁️ Mini Viewer
+                            </button>
                             <a href="{{ $readUrl }}" class="px-3 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-600 text-white font-black text-[11px]">
-                                🤖 Ask AI
+                                🤖 Full Reader
                             </a>
                             <a href="{{ $downloadUrl }}" title="Download {{ $mod->file_name }}"
                                class="px-2.5 py-1.5 rounded-xl bg-[#F2FAFF] hover:bg-[#E0F2FE] border border-[#B8E2F8] text-[#0066D6] font-black text-[11px]">
@@ -1375,12 +1428,10 @@
                 <div class="border-t-2 border-dashed border-slate-100 divide-y-2 divide-dashed divide-slate-100">
                     @forelse($section->modules as $mod)
                         @php
-                            $readUrl = \Illuminate\Support\Facades\Route::has('modules.read')
-                                ? route('modules.read', $mod->id)
-                                : url("/modules/{$mod->id}/read");
-                            $downloadUrl = \Illuminate\Support\Facades\Route::has('modules.download')
-                                ? route('modules.download', $mod->id)
-                                : url("/modules/{$mod->id}/download");
+                            $readUrl = route('modules.read', $mod->id);
+                            $viewUrl = route('modules.view', $mod->id);
+                            $downloadUrl = route('modules.download', $mod->id);
+                            $modExt = strtolower((string) ($mod->file_type ?: pathinfo((string) $mod->file_name, PATHINFO_EXTENSION)));
                             $updateModUrl = \Illuminate\Support\Facades\Route::has('modules.update')
                                 ? route('modules.update', $mod->id)
                                 : url("/modules/{$mod->id}");
@@ -1394,9 +1445,17 @@
                                 <div class="flex items-start gap-3 min-w-0">
                                     <x-file-ext-badge :file="$mod->file_path" :name="$mod->file_name" class="mt-0.5 shrink-0" />
                                     <div class="min-w-0">
-                                        <a href="{{ $readUrl }}" class="font-display font-bold text-sm text-[#0066D6] hover:underline block truncate">
+                                        <button type="button"
+                                                data-view-url="{{ $viewUrl }}"
+                                                data-download-url="{{ $downloadUrl }}"
+                                                data-read-url="{{ $readUrl }}"
+                                                data-title="{{ $mod->title }}"
+                                                data-ext="{{ $modExt }}"
+                                                data-module-id="{{ $mod->id }}"
+                                                onclick="openClassroomViewer(this)"
+                                                class="font-display font-bold text-sm text-[#0066D6] hover:underline block truncate text-left cursor-pointer">
                                             {{ $mod->title }}
-                                        </a>
+                                        </button>
                                         @if(!empty($mod->description))
                                             <p class="text-xs font-bold text-slate-500 mt-0.5">{{ $mod->description }}</p>
                                         @endif
@@ -1404,9 +1463,20 @@
                                 </div>
 
                                 <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                                    <button type="button"
+                                            data-view-url="{{ $viewUrl }}"
+                                            data-download-url="{{ $downloadUrl }}"
+                                            data-read-url="{{ $readUrl }}"
+                                            data-title="{{ $mod->title }}"
+                                            data-ext="{{ $modExt }}"
+                                            data-module-id="{{ $mod->id }}"
+                                            onclick="openClassroomViewer(this)"
+                                            class="px-3 py-1.5 rounded-xl bg-[#0066D6] hover:bg-[#0052B4] text-white font-black text-[11px] cursor-pointer">
+                                        👁️ Mini Viewer
+                                    </button>
                                     <a href="{{ $readUrl }}"
                                        class="px-3 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-600 text-white font-black text-[11px]">
-                                        🤖 Ask AI
+                                        🤖 Full Reader
                                     </a>
                                     <a href="{{ $downloadUrl }}" title="Download {{ $mod->file_name }}"
                                        class="px-2.5 py-1.5 rounded-xl bg-[#F2FAFF] hover:bg-[#E0F2FE] border border-[#B8E2F8] text-[#0066D6] font-black text-[11px]">
@@ -1632,6 +1702,87 @@
     </div>
 </div>
 
+<!-- UNIVERSAL MINI DOCUMENT / PDF VIEWER + AI STUDY BUDDY MODAL (STUDENTS & TEACHERS) -->
+<div id="bb-classroom-viewer-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-[#0D2B4E]/65 backdrop-blur-xs p-3 sm:p-5">
+    <div class="w-full max-w-6xl h-[88vh] bg-white border-4 border-[#B8E2F8] rounded-[28px] shadow-2xl flex flex-col overflow-hidden">
+        <!-- Modal Header -->
+        <div class="px-4 sm:px-6 py-3 bg-[#F2FAFF] border-b-3 border-[#B8E2F8] flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <span id="bb-cv-badge" class="px-2.5 py-1 rounded-full bg-sky-100 border border-sky-300 text-[#0066D6] font-black text-[10px] uppercase shrink-0">
+                    📄 Mini Viewer
+                </span>
+                <h3 id="bb-cv-title" class="font-display text-base sm:text-lg font-bold text-brand-text truncate">
+                    Document Preview
+                </h3>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+                <a id="bb-cv-full-reader-btn" href="#"
+                   class="hidden px-3 py-1.5 rounded-xl bg-lime-500 hover:bg-lime-600 text-white font-black text-xs">
+                    📖 Full Page
+                </a>
+                <a id="bb-cv-download-btn" href="#"
+                   class="px-3 py-1.5 rounded-xl bg-white hover:bg-[#E0F2FE] border-2 border-[#B8E2F8] text-[#0066D6] font-black text-xs">
+                    ⬇️ Download
+                </a>
+                <button type="button" onclick="closeClassroomViewer()"
+                        class="w-9 h-9 rounded-xl bg-white hover:bg-rose-50 border-2 border-[#B8E2F8] text-slate-600 hover:text-rose-600 font-black cursor-pointer">
+                    ✕
+                </button>
+            </div>
+        </div>
+
+        <!-- Split Body: Left Mini Viewer + Right AI Study Buddy -->
+        <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+            <!-- Left 7 Cols: Adaptive Preview Pane -->
+            <div id="bb-cv-media-pane" class="lg:col-span-7 bg-slate-100 border-b-3 lg:border-b-0 lg:border-r-3 border-[#B8E2F8] flex flex-col min-h-[38vh] lg:min-h-0 overflow-hidden">
+                <!-- Populated dynamically via openClassroomViewer() -->
+            </div>
+
+            <!-- Right 5 Cols: AI Study Buddy -->
+            <div class="lg:col-span-5 flex flex-col bg-white min-h-0">
+                <div class="px-4 py-2.5 bg-gradient-to-r from-[#EBF5FF] to-[#ECFCCB] border-b-2 border-dashed border-[#B8E2F8] flex items-center justify-between shrink-0">
+                    <span class="font-display font-bold text-xs sm:text-sm text-[#0066D6]">🤖 AI Study Buddy</span>
+                    <span class="px-2 py-0.5 rounded-full bg-white border border-sky-200 text-[10px] font-black text-brand-coral">
+                        Ask About This Lesson
+                    </span>
+                </div>
+
+                <div id="bb-cv-chat-box" class="flex-1 overflow-y-auto p-3.5 bg-[#F3F9FF] space-y-2.5 min-h-0">
+                    <!-- Chat bubbles -->
+                </div>
+
+                <div id="bb-cv-suggestions" class="px-3 pt-2 pb-1 bg-white flex flex-wrap gap-1.5 shrink-0">
+                    <button type="button" onclick="useClassroomViewerSuggestion('Summarize this lesson clearly')"
+                            class="px-2.5 py-1 rounded-full bg-[#F2FAFF] hover:bg-[#DBEAFE] border border-[#B8E2F8] text-[#0066D6] font-black text-[10px] cursor-pointer">
+                        ✨ Summarize
+                    </button>
+                    <button type="button" onclick="useClassroomViewerSuggestion('What are the key terms and definitions?')"
+                            class="px-2.5 py-1 rounded-full bg-[#F2FAFF] hover:bg-[#DBEAFE] border border-[#B8E2F8] text-[#0066D6] font-black text-[10px] cursor-pointer">
+                        🔤 Key Terms
+                    </button>
+                    <button type="button" onclick="useClassroomViewerSuggestion('Quiz me with 3 practice questions')"
+                            class="px-2.5 py-1 rounded-full bg-[#F2FAFF] hover:bg-[#DBEAFE] border border-[#B8E2F8] text-[#0066D6] font-black text-[10px] cursor-pointer">
+                        🎯 Quiz Me (3)
+                    </button>
+                </div>
+
+                <form id="bb-cv-chat-form" onsubmit="sendClassroomViewerAi(event)"
+                      class="p-3 bg-white border-t-2 border-dashed border-[#B8E2F8] flex items-center gap-2 shrink-0">
+                    <input type="text" id="bb-cv-chat-input"
+                           placeholder="Ask a question about this lesson..."
+                           autocomplete="off"
+                           class="flex-1 px-3 py-2 rounded-xl border-2 border-[#B8E2F8] bg-[#F3F9FF] focus:bg-white focus:border-[#0066D6] font-bold text-xs text-brand-text outline-none">
+                    <button type="submit" id="bb-cv-chat-send"
+                            class="btn-tactile-primary text-xs py-2 px-4 shrink-0 cursor-pointer">
+                        Send 🚀
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- QR JOIN MODAL -->
 <div id="qr-join-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-[#0D2B4E]/55 backdrop-blur-xs p-4">
     <div class="relative w-full max-w-sm bg-white border-4 border-[#B3E5FC] rounded-[30px] p-6 text-center shadow-2xl">
@@ -1781,7 +1932,229 @@
         return Math.max(1, Math.round(bytes / 1024)) + ' KB';
     }
 
-    // Inline composer validation (prevents page reload and keeps attached files intact)
+    // =========================================================================
+    // UNIVERSAL MINI DOCUMENT / PDF VIEWER + AI STUDY BUDDY MODAL
+    // =========================================================================
+    let activeViewerModuleId = null;
+    let activeViewerHistory = [];
+
+    function openClassroomViewer(btn) {
+        const modal       = document.getElementById('bb-classroom-viewer-modal');
+        const mediaPane   = document.getElementById('bb-cv-media-pane');
+        const titleEl     = document.getElementById('bb-cv-title');
+        const badgeEl     = document.getElementById('bb-cv-badge');
+        const downloadBtn = document.getElementById('bb-cv-download-btn');
+        const fullBtn     = document.getElementById('bb-cv-full-reader-btn');
+        const chatBox     = document.getElementById('bb-cv-chat-box');
+        const chatInput   = document.getElementById('bb-cv-chat-input');
+        const chatSend    = document.getElementById('bb-cv-chat-send');
+        const suggestions = document.getElementById('bb-cv-suggestions');
+
+        if (!modal || !mediaPane) return;
+
+        const viewUrl     = btn.getAttribute('data-view-url') || '';
+        const downloadUrl = btn.getAttribute('data-download-url') || viewUrl;
+        const readUrl     = btn.getAttribute('data-read-url') || '';
+        const title       = btn.getAttribute('data-title') || 'Document Preview';
+        const ext         = (btn.getAttribute('data-ext') || '').toLowerCase();
+        const modIdRaw    = btn.getAttribute('data-module-id') || '';
+
+        activeViewerModuleId = modIdRaw ? Number(modIdRaw) : null;
+        activeViewerHistory  = [];
+
+        titleEl.textContent = title;
+        downloadBtn.href = downloadUrl;
+
+        if (readUrl) {
+            fullBtn.href = readUrl;
+            fullBtn.classList.remove('hidden');
+        } else {
+            fullBtn.classList.add('hidden');
+        }
+
+        const isVideo = ['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'].includes(ext);
+        const isAudio = ['mp3', 'wav', 'm4a', 'flac', 'aac', 'wma', 'opus'].includes(ext);
+        const isImage = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].includes(ext);
+        const isInlineDoc = ['pdf', 'txt', 'md', 'csv', 'json', 'log'].includes(ext);
+
+        if (isVideo) {
+            badgeEl.textContent = '🎬 Video Player';
+            mediaPane.innerHTML = `
+                <div class="flex-1 bg-slate-950 flex items-center justify-center p-2 min-h-0">
+                    <video controls playsinline preload="metadata" class="w-full h-full max-h-full rounded-xl">
+                        <source src="${escapeHtml(viewUrl)}">
+                        Your browser does not support video playback.
+                    </video>
+                </div>`;
+        } else if (isAudio) {
+            badgeEl.textContent = '🎧 Audio Player';
+            mediaPane.innerHTML = `
+                <div class="flex-1 bg-gradient-to-b from-[#F2FAFF] to-white flex flex-col items-center justify-center p-6 text-center gap-4">
+                    <div class="w-20 h-20 rounded-3xl bg-sky-100 border-3 border-[#B8E2F8] flex items-center justify-center text-4xl">🎧</div>
+                    <div class="font-display text-base font-bold text-brand-text">${escapeHtml(title)}</div>
+                    <audio controls preload="metadata" class="w-full max-w-md">
+                        <source src="${escapeHtml(viewUrl)}">
+                    </audio>
+                </div>`;
+        } else if (isImage) {
+            badgeEl.textContent = '🖼️ Image Viewer';
+            mediaPane.innerHTML = `
+                <div class="flex-1 bg-slate-100 overflow-auto flex items-center justify-center p-4 min-h-0">
+                    <img src="${escapeHtml(viewUrl)}" alt="${escapeHtml(title)}" class="max-w-full max-h-full object-contain rounded-xl shadow-sm bg-white">
+                </div>`;
+        } else if (isInlineDoc) {
+            badgeEl.textContent = ext === 'pdf' ? '📕 Mini PDF Viewer' : '📝 Text Reader';
+            mediaPane.innerHTML = `
+                <iframe src="${escapeHtml(viewUrl)}#toolbar=1&navpanes=0" title="${escapeHtml(title)}" class="w-full h-full flex-1 border-0 bg-white"></iframe>`;
+        } else {
+            badgeEl.textContent = `📘 ${ext ? ext.toUpperCase() : 'Document'}`;
+            mediaPane.innerHTML = `
+                <div class="flex-1 bg-gradient-to-b from-[#F2FAFF] to-white flex flex-col items-center justify-center p-6 text-center gap-4">
+                    <div class="w-20 h-20 rounded-3xl bg-sky-100 border-3 border-[#B8E2F8] flex items-center justify-center text-4xl">📘</div>
+                    <div class="font-display text-base font-bold text-brand-text">${escapeHtml(title)}</div>
+                    <p class="text-xs font-bold text-slate-600 max-w-sm">
+                        Browsers cannot render <strong>.${escapeHtml(ext || 'office')}</strong> files directly inside an iframe. Download the file to view it on your device, or ask the AI Study Buddy on the right!
+                    </p>
+                    <a href="${escapeHtml(downloadUrl)}" class="btn-tactile-primary text-xs py-2.5 px-5">
+                        ⬇️ Download ${escapeHtml(ext ? ext.toUpperCase() : 'File')}
+                    </a>
+                </div>`;
+        }
+
+        // Configure AI Study Buddy Pane
+        chatBox.innerHTML = '';
+        if (activeViewerModuleId) {
+            chatInput.disabled = false;
+            chatSend.disabled = false;
+            chatInput.placeholder = 'Ask a question about this lesson...';
+            suggestions.classList.remove('hidden');
+            appendViewerAiBubble(`👋 Hi! Read <strong>${escapeHtml(title)}</strong> on the left and ask me anything about it!`, 'bot');
+        } else {
+            chatInput.disabled = true;
+            chatSend.disabled = true;
+            chatInput.placeholder = 'AI chat is enabled for Course Module files';
+            suggestions.classList.add('hidden');
+            appendViewerAiBubble(`📄 Viewing <strong>${escapeHtml(title)}</strong>. Interactive AI Q&A is available on Course Module files in the Modules tab!`, 'bot');
+        }
+
+        modal.classList.remove('hidden');
+    }
+
+    function closeClassroomViewer() {
+        const modal = document.getElementById('bb-classroom-viewer-modal');
+        const mediaPane = document.getElementById('bb-cv-media-pane');
+        if (modal) modal.classList.add('hidden');
+        if (mediaPane) mediaPane.innerHTML = '';
+        activeViewerModuleId = null;
+        activeViewerHistory = [];
+    }
+
+    function speakViewerText(text) {
+        if (!('speechSynthesis' in window)) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text.replace(/\*\*/g, ''));
+        utterance.rate = 0.94;
+        utterance.pitch = 1.05;
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function appendViewerAiBubble(text, role) {
+        const chatBox = document.getElementById('bb-cv-chat-box');
+        if (!chatBox) return null;
+
+        const bubble = document.createElement('div');
+        if (role === 'user') {
+            bubble.className = 'ml-auto max-w-[88%] px-3.5 py-2.5 rounded-2xl bg-[#0066D6] text-white font-bold text-xs leading-relaxed shadow-xs whitespace-pre-wrap break-words';
+            bubble.textContent = text;
+        } else if (role === 'warn') {
+            bubble.className = 'mr-auto max-w-[90%] px-3.5 py-2.5 rounded-2xl bg-amber-100 border-2 border-amber-300 text-amber-900 font-bold text-xs leading-relaxed whitespace-pre-wrap break-words';
+            bubble.textContent = text;
+        } else {
+            bubble.className = 'mr-auto max-w-[90%] px-3.5 py-2.5 rounded-2xl bg-white border-2 border-[#B8E2F8] text-brand-text font-bold text-xs leading-relaxed shadow-2xs whitespace-pre-wrap break-words';
+            const body = document.createElement('div');
+            body.innerHTML = text.startsWith('👋') || text.startsWith('📄')
+                ? text
+                : escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+            bubble.appendChild(body);
+
+            if (text !== 'Thinking... 🤔' && !text.startsWith('📄')) {
+                const plainText = body.textContent || text;
+                const listenBtn = document.createElement('button');
+                listenBtn.type = 'button';
+                listenBtn.textContent = '🔊 Listen';
+                listenBtn.className = 'mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EBF5FF] border border-[#BAE6FD] text-[#0284C7] text-[10px] font-black cursor-pointer';
+                listenBtn.onclick = () => speakViewerText(plainText);
+                bubble.appendChild(listenBtn);
+            }
+        }
+
+        chatBox.appendChild(bubble);
+        chatBox.scrollTop = chatBox.scrollHeight;
+        return bubble;
+    }
+
+    function useClassroomViewerSuggestion(promptText) {
+        const chatInput = document.getElementById('bb-cv-chat-input');
+        const form = document.getElementById('bb-cv-chat-form');
+        if (!chatInput || !form || !activeViewerModuleId) return;
+        chatInput.value = promptText;
+        form.requestSubmit();
+    }
+
+    async function sendClassroomViewerAi(e) {
+        e.preventDefault();
+        const chatInput = document.getElementById('bb-cv-chat-input');
+        const chatSend  = document.getElementById('bb-cv-chat-send');
+        const message   = chatInput ? chatInput.value.trim() : '';
+
+        if (!message || !activeViewerModuleId) return;
+
+        appendViewerAiBubble(message, 'user');
+        chatInput.value = '';
+        chatInput.disabled = true;
+        chatSend.disabled = true;
+
+        const typingBubble = appendViewerAiBubble('Thinking... 🤔', 'bot');
+
+        try {
+            const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}';
+            const res = await fetch(`/modules/${activeViewerModuleId}/ai-chat`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({
+                    message: message,
+                    prompt: message,
+                    history: activeViewerHistory.slice(-6)
+                })
+            });
+
+            const data = await res.json();
+            typingBubble?.remove();
+
+            if (data.reply) {
+                appendViewerAiBubble(data.reply, 'bot');
+                activeViewerHistory.push({ role: 'user', content: message });
+                activeViewerHistory.push({ role: 'assistant', content: data.reply });
+            } else {
+                appendViewerAiBubble(data.error || 'Unable to generate an answer. Please try again.', 'warn');
+            }
+        } catch (err) {
+            typingBubble?.remove();
+            appendViewerAiBubble('⚠️ Connection error while contacting the AI Study Buddy.', 'warn');
+        } finally {
+            chatInput.disabled = false;
+            chatSend.disabled = false;
+            chatInput.focus();
+        }
+    }
+
+    // =========================================================================
+    // INLINE COMPOSER & POST VALIDATION
+    // =========================================================================
     function showComposerAlert(message, focusEl) {
         const box = document.getElementById('composer-inline-alert');
         const text = document.getElementById('composer-inline-alert-text');
@@ -1849,7 +2222,6 @@
         return true;
     }
 
-    // Inline validation for editing an existing post
     function validateEditPostForm(event, postId, form) {
         const type = form ? form.getAttribute('data-post-type') : 'text';
         const titleEl = document.getElementById('edit-post-title-' + postId);
@@ -1883,7 +2255,6 @@
         return true;
     }
 
-    // Multi-file picker for Edit Post forms
     const editPostFilesMap = {};
 
     function handleEditPostFilesSelected(postId, input) {
@@ -1935,7 +2306,6 @@
         }).join('');
     }
 
-    // Client-side deadline guard if student left the tab open past due_at
     function checkStudentSubmissionDeadline(event, form) {
         const dueTsRaw = form ? form.getAttribute('data-due-ts') : '';
         if (dueTsRaw) {
@@ -1950,7 +2320,6 @@
         return true;
     }
 
-    // Teacher multi-file composer picker
     const composerFiles = [];
 
     function openComposerFilePicker() {
@@ -2014,7 +2383,6 @@
         }).join('');
     }
 
-    // Student multi-file assignment submission picker
     const studentFilesMap = {};
 
     function handleStudentFilesSelected(announcementId, input) {

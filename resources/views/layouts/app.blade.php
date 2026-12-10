@@ -149,8 +149,6 @@
 
     <!-- Mobile Navigation Header -->
     <header class="lg:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b-[3px] border-[#D4F1FC] shadow-xs">
-    <link rel="icon" type="image/png" href="{{ asset('images/BrainBalanceLogo.png') }}?v=3">
-    <link rel="shortcut icon" type="image/png" href="{{ asset('images/BrainBalanceLogo.png') }}?v=3">
         <div class="bb-spectrum-bar"></div>
         <div class="px-4 py-3 flex justify-between items-center">
             <x-brand-logo :href="Auth::check() ? route('dashboard') : url('/')" :size="38" :text-size="20" />
