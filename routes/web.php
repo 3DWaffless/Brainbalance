@@ -53,10 +53,10 @@ Route::middleware('auth')->group(function () {
     // Unified Class Stream / Announcement Routes
     Route::post('/classes/{classroom}/announcements', [SubjectController::class, 'storeAnnouncement'])->name('announcements.store');
     Route::put('/announcements/{announcement}', [SubjectController::class, 'updateAnnouncement'])->name('announcements.update');
-    Route::get('/announcements/{announcement}/view', [SubjectController::class, 'viewAttachment'])
+    Route::get('/announcements/{announcement}/view/{file?}', [SubjectController::class, 'viewAttachment'])
         ->middleware(TrackStudentClassActivity::class)
         ->name('announcements.view');
-    Route::get('/announcements/{announcement}/download', [SubjectController::class, 'downloadAttachment'])
+    Route::get('/announcements/{announcement}/download/{file?}', [SubjectController::class, 'downloadAttachment'])
         ->middleware(TrackStudentClassActivity::class)
         ->name('announcements.download');
     Route::delete('/announcements/{announcement}', [SubjectController::class, 'destroyAnnouncement'])->name('announcements.destroy');
@@ -74,8 +74,8 @@ Route::middleware('auth')->group(function () {
         ->middleware(TrackStudentClassActivity::class)
         ->name('assignments.submit');
     Route::post('/assignments/submissions/{submission}/grade', [AssignmentController::class, 'grade'])->name('assignments.grade');
-    Route::get('/assignments/submissions/{submission}/view', [SubjectController::class, 'viewSubmission'])->name('assignments.submission.view');
-    Route::get('/assignments/submissions/{submission}/download', [SubjectController::class, 'downloadSubmission'])->name('assignments.submission.download');
+    Route::get('/assignments/submissions/{submission}/view/{file?}', [AssignmentController::class, 'viewSubmission'])->name('assignments.submission.view');
+    Route::get('/assignments/submissions/{submission}/download/{file?}', [AssignmentController::class, 'downloadSubmission'])->name('assignments.submission.download');
 
     // Classroom Routes
     Route::get('/dashboard', [ClassroomController::class, 'dashboard'])->name('dashboard');

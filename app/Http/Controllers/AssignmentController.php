@@ -431,26 +431,95 @@ class AssignmentController extends Controller
         return back()->with('success', "⭐ Graded {$studentName} ({$validated['score']} / {$maxPoints} XP)!");
     }
 
-    public function downloadSubmission(Request $request, AssignmentSubmission $submission)
+    protected function authorizeAndResolveSubmissionFile(Request $request, AssignmentSubmission $submission, $file = null): array
     {
         $user = Auth::user();
-        $assignment = $submission->assignment;
+        abort_unless($user, 403);
+
+        $assignment = $submission->assignment
+            ?? Announcement::find($submission->announcement_id ?? $submission->assignment_id);
         abort_unless($assignment, 404);
 
-        $canAccess = $user->isAdmin()
-            || ($user->isStudent() && $submission->student_id === $user->id)
-            || ($user->isTeacher() && $user->ownedClasses->contains($assignment->class_id));
+        $classroom = $assignment->classroom
+            ?? Classroom::find($assignment->class_id ?? $assignment->classroom_id);
 
-        abort_unless($canAccess, 403);
+        $isStudentOwner = (int) $submission->student_id === (int) $user->id;
+        $isClassTeacher = $classroom && (int) $classroom->teacher_id === (int) $user->id;
+        $ownsClass      = $user->isTeacher() && $user->ownedClasses->pluck('id')->map(fn ($id) => (int) $id)->contains((int) $assignment->class_id);
+
+        $canAccess = $user->isAdmin() || $isStudentOwner || $isClassTeacher || $ownsClass;
+        abort_unless($canAccess, 403, 'You do not have permission to view this submission.');
 
         $files = $submission->all_files;
-        $index = max(0, (int) $request->query('file', $request->query('index', 0)));
+        $rawIndex = $file !== null ? $file : $request->query('file', $request->query('index', 0));
+        $index = max(0, (int) $rawIndex);
         $target = $files[$index] ?? $files[0] ?? null;
 
-        abort_unless($target && !empty($target['path']), 404);
+        abort_unless($target && !empty($target['path']), 404, 'Submission file record not found.');
 
         $disk = $this->resolveDiskForPath($target['path']);
-        abort_unless($disk, 404);
+        abort_unless($disk, 404, 'Submission file not found on storage disk.');
+
+        return [$disk, $target];
+    }
+
+    protected function detectMimeType(string $disk, string $path, string $filename): string
+    {
+        $ext = strtolower((string) pathinfo($filename ?: $path, PATHINFO_EXTENSION));
+
+        return match ($ext) {
+            'pdf'         => 'application/pdf',
+            'txt', 'log'  => 'text/plain; charset=UTF-8',
+            'md'          => 'text/markdown; charset=UTF-8',
+            'csv'         => 'text/csv; charset=UTF-8',
+            'json'        => 'application/json',
+            'html', 'htm' => 'text/html; charset=UTF-8',
+            'xml'         => 'application/xml',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png'         => 'image/png',
+            'gif'         => 'image/gif',
+            'webp'        => 'image/webp',
+            'bmp'         => 'image/bmp',
+            'svg'         => 'image/svg+xml',
+            'mp4'         => 'video/mp4',
+            'webm'        => 'video/webm',
+            'mov'         => 'video/quicktime',
+            'mp3'         => 'audio/mpeg',
+            'wav'         => 'audio/wav',
+            'm4a'         => 'audio/mp4',
+            'ogg'         => 'audio/ogg',
+            'aac'         => 'audio/aac',
+            'flac'        => 'audio/flac',
+            default       => Storage::disk($disk)->mimeType($path) ?: 'application/octet-stream',
+        };
+    }
+
+    public function viewSubmission(Request $request, AssignmentSubmission $submission, $file = null)
+    {
+        [$disk, $target] = $this->authorizeAndResolveSubmissionFile($request, $submission, $file);
+
+        $downloadName = $target['name'] ?? basename($target['path']);
+        $mimeType = $this->detectMimeType($disk, $target['path'], $downloadName);
+
+        $stream = Storage::disk($disk)->readStream($target['path']);
+        abort_unless(is_resource($stream), 404);
+
+        return response()->stream(function () use ($stream) {
+            fpassthru($stream);
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }, 200, [
+            'Content-Type'        => $mimeType,
+            'Content-Disposition' => 'inline; filename="' . addslashes($downloadName) . '"',
+            'X-Frame-Options'     => 'SAMEORIGIN',
+            'Cache-Control'       => 'private, max-age=300',
+        ]);
+    }
+
+    public function downloadSubmission(Request $request, AssignmentSubmission $submission, $file = null)
+    {
+        [$disk, $target] = $this->authorizeAndResolveSubmissionFile($request, $submission, $file);
 
         return Storage::disk($disk)->download($target['path'], $target['name'] ?? 'submission');
     }

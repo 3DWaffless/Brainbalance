@@ -321,7 +321,8 @@
 
         const stage = document.getElementById('sv-preview-stage');
         const name = String(file.name || 'Submitted File');
-        const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+        const cleanName = name.split('?')[0].split('#')[0];
+        const ext = cleanName.includes('.') ? cleanName.split('.').pop().toLowerCase() : '';
         const viewUrl = file.view_url || '';
         const downloadUrl = file.download_url || '#';
 
@@ -337,8 +338,11 @@
                          class="max-h-[420px] w-auto rounded-xl object-contain shadow-xs">
                 </div>`;
         } else if (inlineFrameExts.includes(ext) && viewUrl) {
+            const frameSrc = (ext === 'pdf' && !viewUrl.includes('#'))
+                ? `${viewUrl}#toolbar=1&navpanes=0`
+                : viewUrl;
             stage.innerHTML = `
-                <iframe src="${svEscape(viewUrl)}" title="${svEscape(name)}"
+                <iframe src="${svEscape(frameSrc)}" title="${svEscape(name)}"
                         class="w-full h-[430px] border-0 bg-white"></iframe>`;
         } else if (videoExts.includes(ext) && viewUrl) {
             stage.innerHTML = `
